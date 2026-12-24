@@ -1,0 +1,78 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>网关日报</title>
+<style>
+:root{color-scheme:light dark;font:15px/1.65 system-ui;--line:#89959a55;--accent:#147765}body{max-width:1050px;margin:4vh auto;padding:0 4vw}header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:26px;margin:0 auto 0 0}h2{font-size:17px;margin:0 0 12px}small,#stats{opacity:.75}button,input,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 12px;background:transparent;color:inherit}button,label{cursor:pointer}button:hover,label:hover{background:#859d9520}button.primary{background:var(--accent);color:white}button:disabled{opacity:.5}main{display:grid;grid-template-columns:2fr 3fr;gap:24px;margin-top:24px}section{min-width:0}label{display:block;border-top:1px solid var(--line);padding:12px 4px;overflow-wrap:anywhere}label small{display:block;margin-left:24px}textarea{box-sizing:border-box;width:100%;height:53vh;resize:vertical;line-height:1.8;margin-bottom:8px}#list{max-height:66vh;overflow:auto}input{accent-color:var(--accent)}@media(max-width:690px){main{grid-template-columns:1fr}#list{max-height:35vh}}
+</style>
+<header><h1>网关工作摘要</h1><select id="period" aria-label="周期" style="font:inherit;padding:8px"><option value="daily">日报</option><option value="week">周报</option><option value="month">月报</option></select><input id="date" type="date" aria-label="上海日期"><button id="load" class="primary">读取所选周期</button></header>
+<small>日报提取后保存在本机。周报和月报只汇总已提取日期，请在网关清理记录前提取。</small>
+<p id="stats" role="status">北京时间 · 提取时仅在本机保存摘要。历史仅用于理解，不计入当天成果。</p>
+<main><section><h2>会话来源</h2><small>默认勾选 ID 匹配或明确标记 Magpie 的会话。待核对项可能未经过网关。</small><div id="list"></div></section>
+<section><h2>日报草稿</h2><small>草稿来自会话摘录，分享前请核对进度和敏感信息。</small><textarea id="draft" aria-label="日报草稿"></textarea>
+<nav><button id="build">按勾选重写草稿</button><button id="copy" class="primary">复制日报</button><small id="msg" role="status"></small></nav>
+<details><summary>AI 归纳（可选）</summary><p id="model">选择模型并点击发送后，下方素材会经 Magpie 发给供应商，可能产生费用。请先删除敏感信息。</p><select id="models" style="max-width:100%;padding:7px" aria-label="归纳模型"><option value="">仅本地 · 不调用模型</option></select>
+<button id="prepare">预览勾选素材</button><textarea id="input" aria-label="发送前可删改的摘要素材" style="height:22vh"></textarea>
+<button disabled id="send">发送以上素材并生成日报</button><p role="status" id="feedback"></p><textarea hidden id="answer" aria-label="AI 日报"></textarea><button hidden id="accept">用 AI 结果替换草稿</button></details></section></main>
+<script>
+const $=id=>document.getElementById(id),date=$('date'),list=$('list'),draft=$('draft');
+date.max=date.value=new Date(Date.now()+28800000).toISOString().slice(0,10);
+let result,dirty=false;
+draft.oninput=()=>{dirty=true;$('msg').textContent='已编辑，重新生成会覆盖修改'};
+function build(){
+ if(!result)return;
+ const groups=new Map();
+ selected().forEach(x=>{
+  const ref=x.topic.match(/(?:Bug\s*#|^#)\d+|MR\s*!\d+/i)?.[0];
+  const title=(x.project?x.project+' · ':'')+(ref||x.topic);
+  const key=x.topic==='未命名事项'?Symbol():title;
+  if(!groups.has(key))groups.set(key,{title,lines:new Set()});
+  const lines=groups.get(key).lines;
+  if(x.ask&&x.ask!==x.topic)lines.add('当日诉求：'+x.ask);
+  if(x.steps.length)lines.add('操作记录：'+x.steps.join('、'));
+  if(!x.highlights.length)lines.add('进展：暂无新增文字结论，待核实');
+  for(const note of x.highlights)lines.add((x.day?x.day+' · ':'进展：')+note);
+ });
+ draft.value=groups.size?'工作'+result.title+'｜'+result.date+'\n\n'+Array.from(groups.values(),({title,lines},i)=>`${i+1}. ${title}\n${[...lines].join('\n')}`).join('\n\n'):'';
+ dirty=false;$('msg').textContent=groups.size?`${groups.size} 项，分享前请复核`:'未选择会话';
+}
+$('build').onclick=build;
+$('load').onclick=async()=>{
+ if(!date.value||!date.checkValidity())return date.reportValidity();
+ $('load').disabled=date.disabled=$('period').disabled=true;$('stats').textContent='正在核对摘要与会话来源…';
+ try{
+  const res=await fetch('/'+$('period').value+'/'+date.value,{method:'POST',headers:{'X-Daily':'1'}});
+  if(!res.ok)throw Error(await res.text());
+  result=await res.json();result.title=$('period').selectedOptions[0].textContent;list.replaceChildren();resetAI();
+  for(const x of result.items){
+   const label=document.createElement('label'),box=document.createElement('input'),meta=document.createElement('small');
+   box.type='checkbox';box.checked=x.basis!=='待核对';box.onchange=()=>{resetAI();$('msg').textContent='选择有变化，请点击重写草稿'};
+   meta.textContent=[x.day,x.agent,x.project,x.source,x.basis,x.cross?'跨天':'',x.cut?'对话文本有截断':'',x.turns?x.turns+' 条关联':''].filter(Boolean).join(' · ');
+   label.append(box,' '+x.topic,meta);list.append(label);
+   if(x.history){const detail=document.createElement('small');detail.textContent='历史（不入稿）：'+x.history;label.append(detail)}
+   if(x.pending.length){const detail=document.createElement('small');detail.textContent='可能待办（需复核）：'+x.pending.join('；');label.append(detail)}
+  }
+  $('stats').textContent=`${result.date} · ${result.saved?'已存摘要 · ':''}网关有效记录 ${result.gateway.count} 条（对话文本截断 ${result.gateway.cut} 条） · ${result.items.length} 项（待核对 ${result.items.filter(x=>x.basis==='待核对').length}） · 读取异常 ${result.errors} 处`;
+  if(result.days)$('stats').textContent+=` · 已汇总 ${result.days.length} 天，未提取 ${result.missing.length} 天`;
+  if(result.usageFailed)$('stats').textContent+=' · 用量记录不可用';
+  if(!result.gateway.count&&!result.days)$('stats').textContent+=' · 无当日网关归档，仅列本地补充';
+  if(!dirty)build();else $('msg').textContent='保留原稿，点击重写以使用新会话';
+ }catch(e){$('stats').textContent=e.message+' 原有草稿未更新。'}finally{$('load').disabled=date.disabled=$('period').disabled=false}
+};
+$('copy').onclick=async()=>{if(!draft.value)return;try{await navigator.clipboard.writeText(draft.value);$('msg').textContent='已复制'}catch{draft.select();$('msg').textContent='请按 Ctrl+C 复制'}};
+const selected=()=>result.items.filter((x,i)=>list.children[i].firstChild.checked);
+let revision=0,model='';
+function resetAI(){revision++;$('input').value='';$('answer').hidden=$('accept').hidden=true;$('feedback').textContent='';$('send').disabled=true}
+const post=(url,body)=>fetch(url,{method:'POST',headers:{'X-Daily':'1','X-Model':encodeURIComponent(model)},body});
+post('/models').then(r=>r.json()).then(ids=>{for(const id of ids)$('models').add(new Option(id,id));if(!ids.length)$('model').textContent='无可用模型，当前仅本地提取。'}).catch(()=>{$('model').textContent='无法读取模型目录'});
+$('models').onchange=()=>{model=$('models').value;$('send').disabled=!model||!$('input').value};
+$('prepare').onclick=()=>{
+ resetAI();if(!result||!selected().length)return;
+ $('input').value=JSON.stringify({类型:result.title,日期:result.date,未提取:result.missing,事项:selected().map(x=>({日期:x.day,项目:x.project,主题:x.topic,历史仅供参考:x.history,当日诉求:x.ask,操作:x.steps,当日进展:x.highlights}))},null,2);
+ $('send').disabled=!model;
+};
+$('send').onclick=async()=>{
+ const id=++revision;$('send').disabled=true;$('feedback').textContent='生成中…';$('answer').hidden=$('accept').hidden=true;
+ try{const res=await post('/summarize',$('input').value),text=await res.text();if(id!==revision)return;
+ if(!res.ok)throw Error(text);$('answer').value=text;$('answer').hidden=$('accept').hidden=false;$('feedback').textContent='请核对结果，原稿尚未改变。'}
+  catch(e){if(id===revision)$('feedback').textContent=e.message}finally{if(id===revision)$('send').disabled=!model}
+};
+$('accept').onclick=()=>{draft.value=$('answer').value;dirty=true;$('msg').textContent='已使用 AI 结果，请核对'};
+</script></html>

@@ -1,0 +1,18 @@
+# Local credentials, transcripts, caches and reports
+.env*
+*.key
+*.pem
+*.jsonl*
+*.index.json
+*.summary.json
+*.log
+*.tmp
+*.sqlite*
+*.tar.gz
+.cache/
+cache/
+data/
+reports/
+gateway-conversations/
+node_modules/
+.DS_Store
