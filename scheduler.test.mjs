@@ -1,0 +1,27 @@
+import {scheduler,slot,initial,execute} from './scheduler.mjs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const root=fs.mkdtempSync(join(tmpdir(),'daily-jobs-'));
+process.env.DAILY_DATA_DIR=root;process.env.DAILY_REPORT_ROOTS=root;
+const at=s=>Date.parse(s+'+08:00');
+let now=at('2026-12-24T20:59:00'),runs=0;
+const c=initial(),opts={clock:()=>now,root,run:async(m,d,model,log)=>{runs++;log.status='已保存'}};
+assert.equal(slot('month',c,now,true),at('2026-12-31T18:00:00'));
+assert.equal(slot('week',c,now,true),at('2026-12-25T16:30:00'));
+assert.equal(slot('month',c,at('2028-02-02T00:00:00'),true),at('2028-02-29T18:00:00'));
+let s=scheduler(opts);await s.tick();assert.equal(runs,0);
+await s.start('daily','2026-12-24');assert.equal(runs,1);assert.deepEqual(s.view().config.enabled,[]);
+assert.throws(()=>s.configure({...c,model:'nonexistent'},[]));
+s.configure({...c,enabled:['daily']},[]);now+=60000;await s.tick();await s.tick();assert.equal(runs,2);
+now+=3*86400000;s=scheduler(opts);await s.tick();await s.tick();assert.equal(runs,3);
+s=scheduler({...opts,run:async()=>{throw Error('mock')}});now+=86400000;await s.tick();
+for(let j=0;j<5;j++){now+=300000;await s.tick()}
+assert.equal(s.view().log.filter(l=>l.trigger==='重试').length,3);
+const reader=async()=>({date:'2026-12-24',items:[{basis:'正式稿',topic:'订单',highlights:['完成验证']},{basis:'待核对',topic:'不应写入'}]});
+const log={};await execute('daily','2026-12-24','',log,reader);
+assert.equal(log.count,1);assert.ok(fs.readFileSync(log.path,'utf8').includes('完成验证'));
+const another={};await execute('daily','2026-12-24','mock',another,reader,async()=> '新版本');
+assert.notEqual(another.path,log.path);assert.ok(fs.readFileSync(log.path,'utf8').includes('完成验证'));
+console.log('手动触发、定时去重、月末、重启补跑、失败重试及报告保护通过');

@@ -1,4 +1,4 @@
-export async function generate(input,send=fetch,env=process.env){
+export async function generate(input,send=fetch,env=process.env,log=null){
  const model=env.DAILY_MODEL;
  if(!model||!input.trim()||input.length>60000)throw Error('input');
  const headers={'Content-Type':'application/json'};
@@ -9,7 +9,8 @@ export async function generate(input,send=fetch,env=process.env){
   body:JSON.stringify({model,stream:false,messages:[{role:'system',content:system+' 若输入指定周报或月报，改为归纳所选周期内各日进展，以最新日期状态为准，不推测缺失日期。'},{role:'user',content:input}]})
  });
  if(!response.ok)throw Error('gateway');
- const choice=(await response.json()).choices?.[0];
+ const payload=await response.json(),choice=payload.choices?.[0];
+ if(log&&Number.isFinite(payload.usage?.total_tokens))log.tokens=payload.usage.total_tokens;
  const answer=choice?.message?.content;
  if(typeof answer!=='string'||!answer.trim()||choice.finish_reason==='length')throw Error('output');
  return answer.trim();

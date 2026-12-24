@@ -3,9 +3,11 @@ import {execFile} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {generate} from './ai.mjs';
+import {reports} from './reports.mjs';
+import {scheduler} from './scheduler.mjs';
+const tasks=scheduler();
 const host='127.0.0.1:3497';
 const base=new URL('.',import.meta.url);
-const page=readFileSync(new URL('daily.html',base));
 let busy=false;
 let models=[];
 async function catalog(){
@@ -22,8 +24,30 @@ const server=createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');
  const fail=(code,s)=>{res.writeHead(code,{'Content-Type':'text/plain;charset=utf-8'});res.end(s)};
  if(req.headers.host!==host)return fail(403,'仅本机访问');
- if(req.url==='/'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});return res.end(page)}
+  if(req.url==='/'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});return res.end(readFileSync(new URL('daily.html',base)))}
  if(req.method!=='POST'||req.headers.origin!==`http://${host}`||req.headers['x-daily']!=='1')return fail(403,'请从本机日报页面操作');
+ if(req.url==='/reports'){
+  try{
+   let body='';req.setEncoding('utf8');
+   for await(const chunk of req){body+=chunk;if(body.length>500000)return fail(413,'内容过长')}
+   const input=JSON.parse(body);delete input.task;
+   return fail(200,JSON.stringify(reports(input)));
+  }catch(e){return fail(400,e.code?'无法读写，请检查路径、权限和磁盘空间':e.message)}
+ }
+ if(req.url==='/tasks'){
+  try{
+   let body='';req.setEncoding('utf8');
+   for await(const chunk of req){body+=chunk;if(body.length>12000)return fail(413,'请求过长')}
+   const input=JSON.parse(body);
+   if(input.action==='configure')return fail(200,JSON.stringify(tasks.configure(input.config,models)));
+   if(input.action==='run'){
+    if(busy)return fail(429,'正在处理其他请求');
+    if(input.mode!=='collect'&&input.model!==tasks.view().config.model)return fail(409,'模型设置已变更，请刷新');
+    return fail(200,JSON.stringify(await tasks.start(input.mode,input.date)));
+   }
+   return fail(200,JSON.stringify(tasks.view()));
+  }catch(e){return fail(400,e.code?'无法读写任务设置':e.message)}
+ }
  if(req.url==='/model')return fail(200,process.env.DAILY_MODEL||'');
  if(req.url==='/models'){
   models=[...new Set([process.env.DAILY_MODEL,...await catalog()].filter(Boolean))];
@@ -32,7 +56,7 @@ const server=createServer(async(req,res)=>{
  if(req.url==='/summarize'){
   const model=decodeModel(req.headers['x-model']);
   if(!models.includes(model))return fail(403,'请选择网关目录中的模型');
-  if(busy)return fail(429,'正在处理其他请求');
+  if(busy||tasks.view().running)return fail(429,'正在处理其他请求');
   busy=true;
   try{
    let input='';req.setEncoding('utf8');
@@ -43,7 +67,7 @@ const server=createServer(async(req,res)=>{
  }
  const [,mode,date]=/^\/(daily|week|month)\/(\d{4}-\d\d-\d\d)$/.exec(req.url)||[];
  if(!date)return fail(400,'日期无效');
- if(busy)return fail(429,'正在生成另一份日报，请稍后再试');
+ if(busy||tasks.view().running)return fail(429,'正在生成另一份日报，请稍后再试');
  busy=true;
  execFile('node',[fileURLToPath(new URL('daily.mjs',base)),date,mode],{timeout:120000,maxBuffer:16*1024*1024},(err,out)=>{
   busy=false;
@@ -52,6 +76,9 @@ const server=createServer(async(req,res)=>{
  });
 });
 server.on('error',e=>console.error('gateway-daily:',e.code));
-server.listen(3497,'127.0.0.1');
+server.listen(3497,'127.0.0.1',()=>{
+ const tick=()=>{if(!busy)tasks.tick().catch(()=>console.error('gateway-daily: 任务调度异常'))};
+ const timer=setInterval(tick,15000);timer.unref();server.once('close',()=>clearInterval(timer));tick();
+});
 export default {id:'gateway-daily',server:async()=>({})};
 function decodeModel(value){try{return decodeURIComponent(value||'')}catch{return ''}}

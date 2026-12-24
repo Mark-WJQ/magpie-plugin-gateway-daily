@@ -1,20 +1,50 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>网关日报</title>
 <style>
 :root{color-scheme:light dark;font:15px/1.65 system-ui;--line:#89959a55;--accent:#147765}body{max-width:1050px;margin:4vh auto;padding:0 4vw}header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:26px;margin:0 auto 0 0}h2{font-size:17px;margin:0 0 12px}small,#stats{opacity:.75}button,input,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 12px;background:transparent;color:inherit}button,label{cursor:pointer}button:hover,label:hover{background:#859d9520}button.primary{background:var(--accent);color:white}button:disabled{opacity:.5}main{display:grid;grid-template-columns:2fr 3fr;gap:24px;margin-top:24px}section{min-width:0}label{display:block;border-top:1px solid var(--line);padding:12px 4px;overflow-wrap:anywhere}label small{display:block;margin-left:24px}textarea{box-sizing:border-box;width:100%;height:53vh;resize:vertical;line-height:1.8;margin-bottom:8px}#list{max-height:66vh;overflow:auto}input{accent-color:var(--accent)}@media(max-width:690px){main{grid-template-columns:1fr}#list{max-height:35vh}}
+details{margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:10px}summary{font-weight:600;cursor:pointer}select{max-width:100%;padding:7px}#directory{flex:1;min-width:180px}#template{height:180px;margin-top:10px}#saved,#location{overflow-wrap:anywhere}#history{max-width:58%}code{user-select:all}
 </style>
 <header><h1>网关工作摘要</h1><select id="period" aria-label="周期" style="font:inherit;padding:8px"><option value="daily">日报</option><option value="week">周报</option><option value="month">月报</option></select><input id="date" type="date" aria-label="上海日期"><button id="load" class="primary">读取所选周期</button></header>
-<small>日报提取后保存在本机。周报和月报只汇总已提取日期，请在网关清理记录前提取。</small>
+<details open><summary>立即执行与定时任务</summary>
+<p>立即执行使用顶部日期和已保存的任务设置，无需启用定时。采集只更新摘要；报告任务会直接保存，不覆盖已有正式稿。</p>
+<div id="jobs"></div>
+<small id="taskInfo" role="status"></small>
+<details><summary>定时设置 · 北京时间</summary>
+<p>勾选任务后保存才会启用。取消勾选并保存即可关闭。</p><div id="timers"></div>
+<p>日报执行日 <span id="weekdays"></span></p>
+<nav>任务模型<select id="taskModel"><option value="">仅本地，不调用模型</option></select>失败重试 <select id="retry"><option>0</option><option>1</option><option>2</option><option>3</option></select> 次（间隔 5 分钟）</nav>
+<p><input id="catchup" type="checkbox"> 启动时补执行每类最近一次错过的任务</p>
+<p>选用模型后，手动和定时报告均会将非待核对素材（可能含正式日报）交给模型供应商，不再逐次预览，可能产生费用。需要筛选请使用下方 AI 归纳。</p>
+<button id="saveTasks">保存任务设置</button> <small id="taskNotice" role="status"></small></details>
+<details><summary>执行记录</summary><button id="reloadLog">刷新记录</button><div id="logs" style="overflow-wrap:anywhere"></div></details></details>
+<details id="settings"><summary>保存位置与模板</summary>
+<p>报告根目录（自动创建 daily、week、month 子目录）</p>
+<nav><input id="directory" aria-label="报告根目录"><button id="defaultDir">恢复默认目录</button></nav>
+<small id="roots"></small><p><input id="auto" type="checkbox"> AI 生成后自动保存；已有报告时另存 AI 版本，不覆盖正式稿。</p>
+<nav><select id="kind" aria-label="编辑哪种模板"><option value="daily">日报模板</option><option value="week">周报模板</option><option value="month">月报模板</option></select><button id="reset">恢复此模板</button><input type="file" id="import" accept=".md,.txt" aria-label="导入文本模板"></nav>
+<textarea id="template" maxlength="12000" aria-label="Markdown 模板"></textarea>
+<small>可粘贴或导入 Markdown / TXT。必填 {正文}，可用 {日期}、{类型}、{待办}、{事项数}。模板只在本机套用；AI 负责正文。</small>
+<nav><button id="configure" class="primary">保存设置</button><small id="notice" role="status"></small></nav></details>
+<small id="location"></small>
+<details><summary>历史报告</summary><nav><select id="historyKind" aria-label="历史类型"><option value="daily">日报</option><option value="week">周报</option><option value="month">月报</option></select><select id="history" aria-label="已保存报告"></select><button id="refresh">刷新</button><button id="open">打开到编辑区</button></nav><small>打开将替换草稿。编辑正式稿后点保存；AI 副本仅供查看、导出。周报和月报优先复用正式日报，缺少时使用摘要。</small></details>
 <p id="stats" role="status">北京时间 · 提取时仅在本机保存摘要。历史仅用于理解，不计入当天成果。</p>
 <main><section><h2>会话来源</h2><small>默认勾选 ID 匹配或明确标记 Magpie 的会话。待核对项可能未经过网关。</small><div id="list"></div></section>
-<section><h2>日报草稿</h2><small>草稿来自会话摘录，分享前请核对进度和敏感信息。</small><textarea id="draft" aria-label="日报草稿"></textarea>
-<nav><button id="build">按勾选重写草稿</button><button id="copy" class="primary">复制日报</button><small id="msg" role="status"></small></nav>
+<section><h2 id="heading">报告编辑区</h2><small>手工修改后请保存。按勾选重写会覆盖编辑区。</small><textarea id="draft" aria-label="报告草稿"></textarea>
+<nav><button id="build">按勾选重写草稿</button><button id="save" class="primary">保存正式稿</button><button id="export">导出 Markdown</button><button id="copy">复制</button><small id="msg" role="status"></small></nav><p id="saved" role="status"></p>
 <details><summary>AI 归纳（可选）</summary><p id="model">选择模型并点击发送后，下方素材会经 Magpie 发给供应商，可能产生费用。请先删除敏感信息。</p><select id="models" style="max-width:100%;padding:7px" aria-label="归纳模型"><option value="">仅本地 · 不调用模型</option></select>
 <button id="prepare">预览勾选素材</button><textarea id="input" aria-label="发送前可删改的摘要素材" style="height:22vh"></textarea>
 <button disabled id="send">发送以上素材并生成日报</button><p role="status" id="feedback"></p><textarea hidden id="answer" aria-label="AI 日报"></textarea><button hidden id="accept">用 AI 结果替换草稿</button></details></section></main>
 <script>
 const $=id=>document.getElementById(id),date=$('date'),list=$('list'),draft=$('draft');
 date.max=date.value=new Date(Date.now()+28800000).toISOString().slice(0,10);
-let result,dirty=false;
+let result,dirty=false,cfg,editing;
+const titles={daily:'日报',week:'周报',month:'月报'};
+function format(body,r,items){
+ const pending=[...new Set(items.flatMap(x=>x.pending||[]))].map(x=>'- '+x).join('\n');
+ const vars={日期:r.date,类型:r.title,正文:body,待办:pending||'暂无明确待办',事项数:items.length};
+ return cfg.templates[r.mode].replace(/\{(日期|类型|正文|待办|事项数)\}/g,(_,key)=>vars[key]);
+}
+function target(r){return {mode:r.mode,date:r.date.slice(0,10),directory:cfg.directory}}
+function editTarget(t){editing=t;$('heading').textContent=t.date+' · '+titles[t.mode];$('saved').textContent='';$('save').disabled=!!t.copy}
 draft.oninput=()=>{dirty=true;$('msg').textContent='已编辑，重新生成会覆盖修改'};
 function build(){
  if(!result)return;
@@ -30,7 +60,8 @@ function build(){
   if(!x.highlights.length)lines.add('进展：暂无新增文字结论，待核实');
   for(const note of x.highlights)lines.add((x.day?x.day+' · ':'进展：')+note);
  });
- draft.value=groups.size?'工作'+result.title+'｜'+result.date+'\n\n'+Array.from(groups.values(),({title,lines},i)=>`${i+1}. ${title}\n${[...lines].join('\n')}`).join('\n\n'):'';
+ editTarget(target(result));
+ draft.value=groups.size?format(Array.from(groups.values(),({title,lines},i)=>`${i+1}. ${title}\n${[...lines].join('\n')}`).join('\n\n'),result,selected()):'';
  dirty=false;$('msg').textContent=groups.size?`${groups.size} 项，分享前请复核`:'未选择会话';
 }
 $('build').onclick=build;
@@ -40,7 +71,7 @@ $('load').onclick=async()=>{
  try{
   const res=await fetch('/'+$('period').value+'/'+date.value,{method:'POST',headers:{'X-Daily':'1'}});
   if(!res.ok)throw Error(await res.text());
-  result=await res.json();result.title=$('period').selectedOptions[0].textContent;list.replaceChildren();resetAI();
+  result=await res.json();result.mode=$('period').value;result.title=titles[result.mode];list.replaceChildren();resetAI();
   for(const x of result.items){
    const label=document.createElement('label'),box=document.createElement('input'),meta=document.createElement('small');
    box.type='checkbox';box.checked=x.basis!=='待核对';box.onchange=()=>{resetAI();$('msg').textContent='选择有变化，请点击重写草稿'};
@@ -50,7 +81,7 @@ $('load').onclick=async()=>{
    if(x.pending.length){const detail=document.createElement('small');detail.textContent='可能待办（需复核）：'+x.pending.join('；');label.append(detail)}
   }
   $('stats').textContent=`${result.date} · ${result.saved?'已存摘要 · ':''}网关有效记录 ${result.gateway.count} 条（对话文本截断 ${result.gateway.cut} 条） · ${result.items.length} 项（待核对 ${result.items.filter(x=>x.basis==='待核对').length}） · 读取异常 ${result.errors} 处`;
-  if(result.days)$('stats').textContent+=` · 已汇总 ${result.days.length} 天，未提取 ${result.missing.length} 天`;
+  if(result.days)$('stats').textContent+=` · 已汇总 ${result.days.length} 天（正式日报 ${result.formal} 天），缺少 ${result.missing.length} 天`;
   if(result.usageFailed)$('stats').textContent+=' · 用量记录不可用';
   if(!result.gateway.count&&!result.days)$('stats').textContent+=' · 无当日网关归档，仅列本地补充';
   if(!dirty)build();else $('msg').textContent='保留原稿，点击重写以使用新会话';
@@ -59,9 +90,9 @@ $('load').onclick=async()=>{
 $('copy').onclick=async()=>{if(!draft.value)return;try{await navigator.clipboard.writeText(draft.value);$('msg').textContent='已复制'}catch{draft.select();$('msg').textContent='请按 Ctrl+C 复制'}};
 const selected=()=>result.items.filter((x,i)=>list.children[i].firstChild.checked);
 let revision=0,model='';
-function resetAI(){revision++;$('input').value='';$('answer').hidden=$('accept').hidden=true;$('feedback').textContent='';$('send').disabled=true}
+function resetAI(){revision++;aiVersion=null;$('input').value='';$('answer').hidden=$('accept').hidden=true;$('feedback').textContent='';$('send').disabled=true}
 const post=(url,body)=>fetch(url,{method:'POST',headers:{'X-Daily':'1','X-Model':encodeURIComponent(model)},body});
-post('/models').then(r=>r.json()).then(ids=>{for(const id of ids)$('models').add(new Option(id,id));if(!ids.length)$('model').textContent='无可用模型，当前仅本地提取。'}).catch(()=>{$('model').textContent='无法读取模型目录'});
+const catalogReady=post('/models').then(r=>r.json()).then(ids=>{for(const id of ids){$('models').add(new Option(id,id));$('taskModel').add(new Option(id,id))}if(!ids.length)$('model').textContent='无可用模型，当前仅本地提取。'}).catch(()=>{$('model').textContent='无法读取模型目录'});
 $('models').onchange=()=>{model=$('models').value;$('send').disabled=!model||!$('input').value};
 $('prepare').onclick=()=>{
  resetAI();if(!result||!selected().length)return;
@@ -69,10 +100,99 @@ $('prepare').onclick=()=>{
  $('send').disabled=!model;
 };
 $('send').onclick=async()=>{
- const id=++revision;$('send').disabled=true;$('feedback').textContent='生成中…';$('answer').hidden=$('accept').hidden=true;
+ const id=++revision;aiVersion=null;$('send').disabled=true;$('feedback').textContent='生成中…';$('answer').hidden=$('accept').hidden=true;
  try{const res=await post('/summarize',$('input').value),text=await res.text();if(id!==revision)return;
- if(!res.ok)throw Error(text);$('answer').value=text;$('answer').hidden=$('accept').hidden=false;$('feedback').textContent='请核对结果，原稿尚未改变。'}
+  if(!res.ok)throw Error(text);$('answer').value=format(text,result,selected());$('answer').hidden=$('accept').hidden=false;$('feedback').textContent='请核对结果，原稿尚未改变。';
+  if(cfg.auto){const out=await api({action:'save',...target(result),ai:true,text:$('answer').value});if(id===revision){$('feedback').textContent='已自动保存：'+out.path;aiVersion=out.name.includes('-AI-')?null:out.version;await refresh()}}}
   catch(e){if(id===revision)$('feedback').textContent=e.message}finally{if(id===revision)$('send').disabled=!model}
 };
-$('accept').onclick=()=>{draft.value=$('answer').value;dirty=true;$('msg').textContent='已使用 AI 结果，请核对'};
+let aiVersion=null;
+$('accept').onclick=()=>{editTarget({...target(result),version:aiVersion});draft.value=$('answer').value;dirty=true;$('msg').textContent='已使用 AI 结果，请核对'};
+async function api(data){const r=await post('/reports',JSON.stringify(data)),s=await r.text();if(!r.ok)throw Error(s);return JSON.parse(s)}
+function action(id,fn,output='saved'){$(id).onclick=async()=>{try{$(id).disabled=true;await fn()}catch(e){$(output).textContent=e.message}finally{$(id).disabled=false}}}
+let templates={};
+function showSettings(c){
+ cfg=c;templates={...c.templates};$('directory').value=c.directory;$('auto').checked=c.auto;
+ $('location').textContent='正式报告目录：'+c.directory;$('roots').textContent='允许的根目录：'+c.roots.join('、')+'。更换目录不会搬移旧报告。';
+ $('template').value=templates[$('kind').value];
+}
+$('defaultDir').onclick=()=>{$('directory').value=cfg.defaultDirectory};
+$('kind').onchange=()=>{$('template').value=templates[$('kind').value]};
+$('template').oninput=()=>{templates[$('kind').value]=$('template').value};
+$('reset').onclick=()=>{$('template').value=cfg.defaults[$('kind').value];$('template').oninput()};
+$('import').onchange=async()=>{const file=$('import').files[0];if(!file)return;const mode=$('kind').value;$('import').value='';if(file.size>48000||!(/\.(md|txt)$/i.test(file.name))){$('notice').textContent='请选择不超过 48 KB 的 MD 或 TXT 文件';return}templates[mode]=await file.text();$('kind').onchange()};
+action('configure',async()=>{
+ const old=cfg.directory;showSettings(await api({action:'configure',directory:$('directory').value,auto:$('auto').checked,templates}));
+ if(editing&&old!==cfg.directory){editing.directory=cfg.directory;delete editing.version}
+ resetAI();$('notice').textContent='已保存。新模板从下次生成开始使用。';await refresh();
+},'notice');
+async function refresh(){
+ const mode=$('historyKind').value;const {names}=await api({action:'list',mode,directory:cfg.directory});
+ if(mode!==$('historyKind').value)return;
+ $('history').replaceChildren(...names.map(n=>new Option(n,n)));if(!names.length)$('history').add(new Option('暂无报告',''));
+}
+action('refresh',refresh);$('historyKind').onchange=()=>$('refresh').click();
+action('open',async()=>{
+ const name=$('history').value,mode=$('historyKind').value;if(!name)return;
+ const directory=cfg.directory,out=await api({action:'open',mode,name,directory});
+ editTarget({mode,date:mode==='month'?name.slice(0,7)+'-01':name.slice(0,10),version:out.version,copy:name.includes('-AI-'),directory});
+ draft.value=out.text;dirty=true;$('saved').textContent=out.path;$('msg').textContent='已打开历史报告';resetAI();
+});
+action('save',async()=>{
+ if(!draft.value.trim())throw Error('请先生成或填写报告');
+ if(!editing)editTarget({mode:$('period').value,date:date.value,directory:cfg.directory});
+ const dest=editing,out=await api({action:'save',...dest,text:draft.value});if(dest!==editing)return;
+ dest.version=out.version;dirty=true;$('saved').textContent='已保存：'+out.path;$('historyKind').value=dest.mode;await refresh();
+});
+action('export',()=>{
+ if(!draft.value.trim())throw Error('编辑区为空');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([draft.value],{type:'text/markdown;charset=utf-8'}));
+ a.download=(editing?.date||date.value)+'-'+titles[editing?.mode||$('period').value]+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+});
+$('load').disabled=true;
+api({action:'settings'}).then(c=>{showSettings(c);$('load').disabled=false;return refresh()}).catch(e=>{$('stats').textContent='设置读取失败：'+e.message});
+const jobTitles={collect:'采集',...titles},jobModes=Object.keys(jobTitles);
+const taskApi=async input=>{const r=await post('/tasks',JSON.stringify(input)),s=await r.text();if(!r.ok)throw Error(s);return JSON.parse(s)};
+let savedConfig;
+function describe(row){return [row.time,row.trigger,jobTitles[row.mode],row.date,row.status,row.count+' 项',row.model,row.tokens!=null?row.tokens+' tokens':'',row.error,row.path].filter(Boolean).join(' · ')}
+function showJobs(v,setup=false){
+ savedConfig=v.config;const c=v.config;
+ if(setup){
+  $('timers').replaceChildren();$('weekdays').replaceChildren();
+  for(const m of jobModes){
+   const row=document.createElement('p');const box=document.createElement('input');box.type='checkbox';box.id='enabled-'+m;box.checked=c.enabled.includes(m);row.append(box,jobTitles[m]+' ');
+   if(m==='collect'){const sel=document.createElement('select');sel.id='interval';for(const i of [15,30,60,120])sel.add(new Option('每 '+i+' 分钟',i));sel.value=c.interval;row.append(sel)}
+   else{
+    if(m==='week'){const sel=document.createElement('select');sel.id='weekday';[...'日一二三四五六'].forEach((d,i)=>sel.add(new Option('周'+d,i)));sel.value=c.weekday;row.append(sel)}
+    if(m==='month')row.append('每月最后一天 ');
+    const time=document.createElement('input');time.type='time';time.id='at-'+m;time.value=c[m];row.append(time);
+   }
+   $('timers').append(row);
+  }
+  for(const i of [1,2,3,4,5,6,0]){const b=document.createElement('input');b.type='checkbox';b.id='wd'+i;b.checked=c.days.includes(i);$('weekdays').append(b,'日一二三四五六'[i]+' ')}
+  $('taskModel').value=c.model;$('retry').value=c.retry;$('catchup').checked=c.catchup;
+ }
+ $('jobs').replaceChildren();$('logs').replaceChildren();
+ for(const m of jobModes){
+  const row=document.createElement('nav'),btn=document.createElement('button'),last=v.log.find(x=>x.mode===m);
+  btn.textContent='立即执行 · '+jobTitles[m];btn.disabled=!!v.running;btn.onclick=()=>runJob(m,date.value);
+  row.style.marginBottom='8px';row.append(btn,v.next[m]?'下次 '+v.next[m]:'定时关闭',last?'上次 '+last.time+' '+last.status:'');$('jobs').append(row);
+ }
+ for(const entry of v.log){const p=document.createElement('p');p.textContent=describe(entry);if(entry.status==='失败'){const retry=document.createElement('button');retry.textContent='重新执行';retry.onclick=()=>runJob(entry.mode,entry.date);p.append(retry)}$('logs').append(p)}
+ if(!v.log.length)$('logs').textContent='暂无执行记录';
+ $('taskInfo').textContent='报告任务：'+(c.model?'将直接发送给 '+c.model:'仅本地生成')+(v.running?' · '+jobTitles[v.running]+'执行中':'');
+}
+async function runJob(mode,day){
+ if(!day||day>date.max){$('taskInfo').textContent='请先选择有效日期';return}
+ $('jobs').querySelectorAll('button').forEach(b=>b.disabled=true);$('taskInfo').textContent=jobTitles[mode]+'执行中…';
+ try{const row=await taskApi({action:'run',mode,date:day,model:savedConfig.model});showJobs(await taskApi({}));$('taskInfo').textContent=describe(row);if(row.path){$('historyKind').value=mode;await refresh();$('history').value=row.path.split('/').pop()}}
+ catch(e){$('taskInfo').textContent=e.message;$('jobs').querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+action('saveTasks',async()=>{
+ const c={enabled:jobModes.filter(m=>$('enabled-'+m).checked),model:$('taskModel').value,interval:+$('interval').value,weekday:+$('weekday').value,days:[0,1,2,3,4,5,6].filter(i=>$('wd'+i).checked),retry:+$('retry').value,catchup:$('catchup').checked};
+ for(const m of Object.keys(titles))c[m]=$('at-'+m).value;
+ showJobs(await taskApi({action:'configure',config:c}),true);$('taskNotice').textContent='任务设置已保存';
+},'taskNotice');
+action('reloadLog',async()=>showJobs(await taskApi({})),'taskInfo');
+catalogReady.then(()=>taskApi({})).then(v=>showJobs(v,true)).catch(e=>$('taskInfo').textContent=e.message);
 </script></html>

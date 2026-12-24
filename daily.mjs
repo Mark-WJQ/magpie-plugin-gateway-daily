@@ -6,6 +6,7 @@ import {zstdDecompressSync} from 'node:zlib';
 import {pathToFileURL} from 'node:url';
 import {journal} from './cache.mjs';
 import {finish,period,permissions,fingerprint} from './archive.mjs';
+import {formalDays} from './reports.mjs';
 
 const day=86400000, home=homedir();
 export const dateOf=t=>new Date(t+8*3600000).toISOString().slice(0,10);
@@ -111,7 +112,7 @@ export function collect(date,mode='day'){
  if(!Number.isFinite(start)||dateOf(start)!==date||start>Date.now())throw Error('请选择有效的今天或过去日期');
  const allowed=cli('sessions','read');if(!/^\s*(on|off)\s+/m.test(allowed))throw Error('无法确认会话读取授权');
  const permitted=permissions(allowed);
- if(mode==='week'||mode==='month')return period(date,mode,permitted);
+ if(mode==='week'||mode==='month')return formalDays(period(date,mode,permitted));
  let data='',usageFailed=false;
  try{data=cli('usage','--csv','--days',String(Math.ceil((Date.now()-start)/day)+1))}catch{usageFailed=true}
  const map=new Map(),items=[],errors={count:0},cache=journal(date);let calls=0;
