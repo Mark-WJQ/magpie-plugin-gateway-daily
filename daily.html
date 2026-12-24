@@ -2,6 +2,8 @@
 <style>
 :root{color-scheme:light dark;font:15px/1.65 system-ui;--line:#89959a55;--accent:#147765}body{max-width:1050px;margin:4vh auto;padding:0 4vw}header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:26px;margin:0 auto 0 0}h2{font-size:17px;margin:0 0 12px}small,#stats{opacity:.75}button,input,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 12px;background:transparent;color:inherit}button,label{cursor:pointer}button:hover,label:hover{background:#859d9520}button.primary{background:var(--accent);color:white}button:disabled{opacity:.5}main{display:grid;grid-template-columns:2fr 3fr;gap:24px;margin-top:24px}section{min-width:0}label{display:block;border-top:1px solid var(--line);padding:12px 4px;overflow-wrap:anywhere}label small{display:block;margin-left:24px}textarea{box-sizing:border-box;width:100%;height:53vh;resize:vertical;line-height:1.8;margin-bottom:8px}#list{max-height:66vh;overflow:auto}input{accent-color:var(--accent)}@media(max-width:690px){main{grid-template-columns:1fr}#list{max-height:35vh}}
 details{margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:10px}summary{font-weight:600;cursor:pointer}select{max-width:100%;padding:7px}#directory{flex:1;min-width:180px}#template{height:180px;margin-top:10px}#saved,#location{overflow-wrap:anywhere}#history{max-width:58%}code{user-select:all}
+#preview{overflow-wrap:anywhere}#preview table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;margin:12px 0}#preview td,#preview th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}#preview .metrics td{text-align:center;font-size:1.5em;font-weight:bold}#preview .metrics th{text-align:center;font-weight:400}#preview button[aria-pressed=true]{background:var(--accent);color:white}#preview h2{font-size:22px}#preview h3{margin:18px 0 6px}#preview p{margin:6px 0}#promptText{height:150px}#preview progress{width:35%;accent-color:var(--accent)}
+#preview{max-width:900px;margin:12px auto;padding:0 10px;line-height:1.85}#preview article{overflow-x:auto}#preview h1{font-size:1.65em;line-height:1.35}#preview h2{border-bottom:1px solid var(--line);padding-bottom:6px;margin-top:1.5em}#preview ul,#preview ol{padding-left:1.8em}#preview li+li{margin-top:.4em}#preview blockquote{margin:1em 0;border-left:4px solid var(--accent);padding:4px 16px}#preview pre{overflow:auto;padding:14px;border-radius:8px;background:#80808015;line-height:1.5}#preview :not(pre)>code{background:#80808020;padding:2px 5px;border-radius:4px}#preview a{text-decoration:underline;text-underline-offset:3px;color:inherit}#preview hr{border:0;border-top:1px solid var(--line)}#preview tr:nth-child(even){background:#8080800c}#preview nav{margin:12px 0}#preview th{white-space:nowrap}
 </style>
 <header><h1>网关工作摘要</h1><select id="period" aria-label="周期" style="font:inherit;padding:8px"><option value="daily">日报</option><option value="week">周报</option><option value="month">月报</option></select><input id="date" type="date" aria-label="上海日期"><button id="load" class="primary">读取所选周期</button></header>
 <details open><summary>立即执行与定时任务</summary>
@@ -16,17 +18,21 @@ details{margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:10
 <p>选用模型后，手动和定时报告均会将非待核对素材（可能含正式日报）交给模型供应商，不再逐次预览，可能产生费用。需要筛选请使用下方 AI 归纳。</p>
 <button id="saveTasks">保存任务设置</button> <small id="taskNotice" role="status"></small></details>
 <details><summary>执行记录</summary><button id="reloadLog">刷新记录</button><div id="logs" style="overflow-wrap:anywhere"></div></details></details>
-<details id="settings"><summary>保存位置与模板</summary>
+<details id="settings"><summary>保存位置、模板与 AI 提示语</summary>
 <p>报告根目录（自动创建 daily、week、month 子目录）</p>
 <nav><input id="directory" aria-label="报告根目录"><button id="defaultDir">恢复默认目录</button></nav>
 <small id="roots"></small><p><input id="auto" type="checkbox"> AI 生成后自动保存；已有报告时另存 AI 版本，不覆盖正式稿。</p>
 <nav><select id="kind" aria-label="编辑哪种模板"><option value="daily">日报模板</option><option value="week">周报模板</option><option value="month">月报模板</option></select><button id="reset">恢复此模板</button><input type="file" id="import" accept=".md,.txt" aria-label="导入文本模板"></nav>
 <textarea id="template" maxlength="12000" aria-label="Markdown 模板"></textarea>
-<small>可粘贴或导入 Markdown / TXT。必填 {正文}，可用 {日期}、{类型}、{待办}、{事项数}。模板只在本机套用；AI 负责正文。</small>
+<small>必填 {正文}，通用 {日期}、{类型}、{待办}、{事项数}。日报另支持 {中文日期}、{统计}、{精简日报}、{缺陷与评审}、{会话来源}。恢复日报模板即可使用 12 月 23 日版式。</small>
+<nav><strong>AI 写作提示语</strong><button id="resetPrompt">恢复默认提示语</button></nav>
+<textarea id="promptText" maxlength="6000" aria-label="当前周期 AI 提示语"></textarea>
+<small>按上方周期独立设置。保存后用于预览生成、立即执行和定时生成。提示语将随素材发给所选模型，请勿填写密钥。仅本地模式不调用模型。</small>
 <nav><button id="configure" class="primary">保存设置</button><small id="notice" role="status"></small></nav></details>
 <small id="location"></small>
 <details><summary>历史报告</summary><nav><select id="historyKind" aria-label="历史类型"><option value="daily">日报</option><option value="week">周报</option><option value="month">月报</option></select><select id="history" aria-label="已保存报告"></select><button id="refresh">刷新</button><button id="open">打开到编辑区</button></nav><small>打开将替换草稿。编辑正式稿后点保存；AI 副本仅供查看、导出。周报和月报优先复用正式日报，缺少时使用摘要。</small></details>
 <p id="stats" role="status">北京时间 · 提取时仅在本机保存摘要。历史仅用于理解，不计入当天成果。</p>
+<details id="reportCard" hidden open><summary>报告预览</summary><div id="preview"></div></details>
 <main><section><h2>会话来源</h2><small>默认勾选 ID 匹配或明确标记 Magpie 的会话。待核对项可能未经过网关。</small><div id="list"></div></section>
 <section><h2 id="heading">报告编辑区</h2><small>手工修改后请保存。按勾选重写会覆盖编辑区。</small><textarea id="draft" aria-label="报告草稿"></textarea>
 <nav><button id="build">按勾选重写草稿</button><button id="save" class="primary">保存正式稿</button><button id="export">导出 Markdown</button><button id="copy">复制</button><small id="msg" role="status"></small></nav><p id="saved" role="status"></p>
@@ -34,18 +40,17 @@ details{margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:10
 <button id="prepare">预览勾选素材</button><textarea id="input" aria-label="发送前可删改的摘要素材" style="height:22vh"></textarea>
 <button disabled id="send">发送以上素材并生成日报</button><p role="status" id="feedback"></p><textarea hidden id="answer" aria-label="AI 日报"></textarea><button hidden id="accept">用 AI 结果替换草稿</button></details></section></main>
 <script>
+/*MARKDOWN_RENDERER*/
+;
 const $=id=>document.getElementById(id),date=$('date'),list=$('list'),draft=$('draft');
 date.max=date.value=new Date(Date.now()+28800000).toISOString().slice(0,10);
 let result,dirty=false,cfg,editing;
 const titles={daily:'日报',week:'周报',month:'月报'};
-function format(body,r,items){
- const pending=[...new Set(items.flatMap(x=>x.pending||[]))].map(x=>'- '+x).join('\n');
- const vars={日期:r.date,类型:r.title,正文:body,待办:pending||'暂无明确待办',事项数:items.length};
- return cfg.templates[r.mode].replace(/\{(日期|类型|正文|待办|事项数)\}/g,(_,key)=>vars[key]);
-}
+/*REPORT_FORMATTER*/
+function format(body,r,items,ai=false){return renderReport(cfg,r,items,body,ai)}
 function target(r){return {mode:r.mode,date:r.date.slice(0,10),directory:cfg.directory}}
 function editTarget(t){editing=t;$('heading').textContent=t.date+' · '+titles[t.mode];$('saved').textContent='';$('save').disabled=!!t.copy}
-draft.oninput=()=>{dirty=true;$('msg').textContent='已编辑，重新生成会覆盖修改'};
+draft.oninput=()=>{dirty=true;$('msg').textContent='已编辑，重新生成会覆盖修改';preview(draft.value)};
 function build(){
  if(!result)return;
  const groups=new Map();
@@ -62,14 +67,14 @@ function build(){
  });
  editTarget(target(result));
  draft.value=groups.size?format(Array.from(groups.values(),({title,lines},i)=>`${i+1}. ${title}\n${[...lines].join('\n')}`).join('\n\n'),result,selected()):'';
- dirty=false;$('msg').textContent=groups.size?`${groups.size} 项，分享前请复核`:'未选择会话';
+ preview(draft.value);dirty=false;$('msg').textContent=groups.size?`${groups.size} 项，分享前请复核`:'未选择会话';
 }
 $('build').onclick=build;
 $('load').onclick=async()=>{
  if(!date.value||!date.checkValidity())return date.reportValidity();
  $('load').disabled=date.disabled=$('period').disabled=true;$('stats').textContent='正在核对摘要与会话来源…';
  try{
-  const res=await fetch('/'+$('period').value+'/'+date.value,{method:'POST',headers:{'X-Daily':'1'}});
+  const res=await post('/'+$('period').value+'/'+date.value);
   if(!res.ok)throw Error(await res.text());
   result=await res.json();result.mode=$('period').value;result.title=titles[result.mode];list.replaceChildren();resetAI();
   for(const x of result.items){
@@ -91,7 +96,7 @@ $('copy').onclick=async()=>{if(!draft.value)return;try{await navigator.clipboard
 const selected=()=>result.items.filter((x,i)=>list.children[i].firstChild.checked);
 let revision=0,model='';
 function resetAI(){revision++;aiVersion=null;$('input').value='';$('answer').hidden=$('accept').hidden=true;$('feedback').textContent='';$('send').disabled=true}
-const post=(url,body)=>fetch(url,{method:'POST',headers:{'X-Daily':'1','X-Model':encodeURIComponent(model)},body});
+const post=(url,body)=>fetch('.'+url,{method:'POST',headers:{'X-Daily':'1','X-Daily-Page':'__DAILY_PAGE_KEY__','X-Model':encodeURIComponent(model),'X-Period':result?.mode||'daily'},body});
 const catalogReady=post('/models').then(r=>r.json()).then(ids=>{for(const id of ids){$('models').add(new Option(id,id));$('taskModel').add(new Option(id,id))}if(!ids.length)$('model').textContent='无可用模型，当前仅本地提取。'}).catch(()=>{$('model').textContent='无法读取模型目录'});
 $('models').onchange=()=>{model=$('models').value;$('send').disabled=!model||!$('input').value};
 $('prepare').onclick=()=>{
@@ -102,27 +107,29 @@ $('prepare').onclick=()=>{
 $('send').onclick=async()=>{
  const id=++revision;aiVersion=null;$('send').disabled=true;$('feedback').textContent='生成中…';$('answer').hidden=$('accept').hidden=true;
  try{const res=await post('/summarize',$('input').value),text=await res.text();if(id!==revision)return;
-  if(!res.ok)throw Error(text);$('answer').value=format(text,result,selected());$('answer').hidden=$('accept').hidden=false;$('feedback').textContent='请核对结果，原稿尚未改变。';
+  if(!res.ok)throw Error(text);$('answer').value=format(text,result,selected(),true);$('answer').hidden=$('accept').hidden=false;$('feedback').textContent='请核对结果，原稿尚未改变。';preview($('answer').value,'AI 结果预览（尚未替换编辑区）');
   if(cfg.auto){const out=await api({action:'save',...target(result),ai:true,text:$('answer').value});if(id===revision){$('feedback').textContent='已自动保存：'+out.path;aiVersion=out.name.includes('-AI-')?null:out.version;await refresh()}}}
   catch(e){if(id===revision)$('feedback').textContent=e.message}finally{if(id===revision)$('send').disabled=!model}
 };
 let aiVersion=null;
-$('accept').onclick=()=>{editTarget({...target(result),version:aiVersion});draft.value=$('answer').value;dirty=true;$('msg').textContent='已使用 AI 结果，请核对'};
+$('accept').onclick=()=>{editTarget({...target(result),version:aiVersion});draft.value=$('answer').value;preview(draft.value);dirty=true;$('msg').textContent='已使用 AI 结果，请核对'};
 async function api(data){const r=await post('/reports',JSON.stringify(data)),s=await r.text();if(!r.ok)throw Error(s);return JSON.parse(s)}
 function action(id,fn,output='saved'){$(id).onclick=async()=>{try{$(id).disabled=true;await fn()}catch(e){$(output).textContent=e.message}finally{$(id).disabled=false}}}
-let templates={};
+let templates={},prompts={};
 function showSettings(c){
  cfg=c;templates={...c.templates};$('directory').value=c.directory;$('auto').checked=c.auto;
  $('location').textContent='正式报告目录：'+c.directory;$('roots').textContent='允许的根目录：'+c.roots.join('、')+'。更换目录不会搬移旧报告。';
- $('template').value=templates[$('kind').value];
+ prompts={...c.prompts};$('kind').onchange();
 }
 $('defaultDir').onclick=()=>{$('directory').value=cfg.defaultDirectory};
-$('kind').onchange=()=>{$('template').value=templates[$('kind').value]};
+$('kind').onchange=()=>{$('template').value=templates[$('kind').value];$('promptText').value=prompts[$('kind').value]};
+$('promptText').oninput=()=>{prompts[$('kind').value]=$('promptText').value};
+$('resetPrompt').onclick=()=>{$('promptText').value=cfg.defaultPrompts[$('kind').value];$('promptText').oninput()};
 $('template').oninput=()=>{templates[$('kind').value]=$('template').value};
 $('reset').onclick=()=>{$('template').value=cfg.defaults[$('kind').value];$('template').oninput()};
 $('import').onchange=async()=>{const file=$('import').files[0];if(!file)return;const mode=$('kind').value;$('import').value='';if(file.size>48000||!(/\.(md|txt)$/i.test(file.name))){$('notice').textContent='请选择不超过 48 KB 的 MD 或 TXT 文件';return}templates[mode]=await file.text();$('kind').onchange()};
 action('configure',async()=>{
- const old=cfg.directory;showSettings(await api({action:'configure',directory:$('directory').value,auto:$('auto').checked,templates}));
+ const old=cfg.directory;showSettings(await api({action:'configure',directory:$('directory').value,auto:$('auto').checked,templates,prompts}));
  if(editing&&old!==cfg.directory){editing.directory=cfg.directory;delete editing.version}
  resetAI();$('notice').textContent='已保存。新模板从下次生成开始使用。';await refresh();
 },'notice');
@@ -136,7 +143,7 @@ action('open',async()=>{
  const name=$('history').value,mode=$('historyKind').value;if(!name)return;
  const directory=cfg.directory,out=await api({action:'open',mode,name,directory});
  editTarget({mode,date:mode==='month'?name.slice(0,7)+'-01':name.slice(0,10),version:out.version,copy:name.includes('-AI-'),directory});
- draft.value=out.text;dirty=true;$('saved').textContent=out.path;$('msg').textContent='已打开历史报告';resetAI();
+ draft.value=out.text;dirty=true;$('saved').textContent=out.path;$('msg').textContent='已打开历史报告';resetAI();preview(draft.value);
 });
 action('save',async()=>{
  if(!draft.value.trim())throw Error('请先生成或填写报告');
@@ -195,4 +202,41 @@ action('saveTasks',async()=>{
 },'taskNotice');
 action('reloadLog',async()=>showJobs(await taskApi({})),'taskInfo');
 catalogReady.then(()=>taskApi({})).then(v=>showJobs(v,true)).catch(e=>$('taskInfo').textContent=e.message);
+const md=window.markdownit({html:false,breaks:true}).disable('image');
+let activeTab='全文预览';
+$('answer').oninput=()=>preview($('answer').value,'AI 结果预览（尚未替换编辑区）');
+function preview(text,title='报告预览'){
+ const root=$('preview'),card=$('reportCard');root.replaceChildren();card.hidden=!text;card.querySelector('summary').textContent=title;
+ const node=(parent,tag,value='')=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el};
+ if(!text)return;
+ const tokens=md.parse(text,{}),lines=text.split(/\r\n?|\n/),sections=[];
+ for(const [i,t] of tokens.entries()){
+  if(t.type!=='heading_open'||t.tag!=='h2'||t.level!==0)continue;
+  const name=tokens[i+1].content;
+  if(['📝 工作日报','📌 精简日报','🐞 缺陷与评审','📊 会话来源'].includes(name))sections.push({name,start:t.map[0],end:t.map[1]});
+ }
+ const tabs=node(root,'nav'),panel=node(root,'article');tabs.hidden=!sections.length;
+ function paint(source){
+  panel.innerHTML=md.render(source);
+  for(const a of panel.querySelectorAll('a')){a.rel='noopener noreferrer';a.target='_blank'}
+  for(const table of panel.querySelectorAll('table')){
+   if(table.querySelector('th')?.textContent.trim()==='活跃会话')table.className='metrics';
+   for(const cell of table.querySelectorAll('tbody td:nth-child(4)'))if(/^\d+(\.\d+)?%$/.test(cell.textContent.trim())){
+    const bar=node(cell,'progress');bar.max=100;bar.value=parseFloat(cell.textContent);
+   }
+  }
+ }
+ function tab(name,source,brief){
+  const button=node(tabs,'button',name);button.onclick=()=>{
+   activeTab=name;for(const b of tabs.children)b.setAttribute('aria-pressed',String(b===button));paint(source);
+   if(brief){const copy=node(panel,'button','复制精简日报');copy.onclick=async()=>{try{await navigator.clipboard.writeText(brief);copy.textContent='已复制'}catch{copy.textContent='请手动选择文字复制'}}}
+  };
+ }
+ tab('全文预览',text);
+ sections.forEach((section,i)=>{
+  const end=sections[i+1]?.start??lines.length,body=lines.slice(section.end,end).join('\n').trim();
+  tab(section.name,lines.slice(0,sections[0].start).concat(lines.slice(section.start,end)).join('\n'),section.name==='📌 精简日报'?body:'');
+ });
+ ([...tabs.children].find(b=>b.textContent===activeTab)||tabs.firstChild).click();
+}
 </script></html>

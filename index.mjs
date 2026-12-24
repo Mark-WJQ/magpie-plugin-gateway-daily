@@ -1,12 +1,15 @@
 import {createServer} from 'node:http';
+import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {generate} from './ai.mjs';
-import {reports} from './reports.mjs';
+import {reports,settings} from './reports.mjs';
+import {instruction,renderReport} from './layout.mjs';
 import {scheduler} from './scheduler.mjs';
 const tasks=scheduler();
 const host='127.0.0.1:3497';
+const pageKey=randomUUID();
 const base=new URL('.',import.meta.url);
 let busy=false;
 let models=[];
@@ -20,12 +23,24 @@ async function catalog(){
 }
 const server=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');
- res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'");
+ res.setHeader('Content-Security-Policy',`default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' http://${host}; base-uri 'none'; form-action 'none'`);
  res.setHeader('X-Content-Type-Options','nosniff');
  const fail=(code,s)=>{res.writeHead(code,{'Content-Type':'text/plain;charset=utf-8'});res.end(s)};
  if(req.headers.host!==host)return fail(403,'仅本机访问');
-  if(req.url==='/'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});return res.end(readFileSync(new URL('daily.html',base)))}
- if(req.method!=='POST'||req.headers.origin!==`http://${host}`||req.headers['x-daily']!=='1')return fail(403,'请从本机日报页面操作');
+ if(req.url.split('?')[0]==='/'&&req.method==='GET'){
+  res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});
+  return res.end(readFileSync(new URL('daily.html',base),'utf8')
+   .replace('/*REPORT_FORMATTER*/',()=>renderReport.toString()).replace('__DAILY_PAGE_KEY__',pageKey)
+   .replace('/*MARKDOWN_RENDERER*/',()=>readFileSync(new URL('vendor/dist/markdown-it.min.js',base),'utf8')));
+ }
+ // A sandboxed frame has an opaque origin. Never allow cross-origin reads of the page itself.
+ const origin=req.headers.origin;
+ if(origin==='null'&&req.method==='OPTIONS'&&req.headers['access-control-request-method']==='POST'){
+  res.writeHead(204,{'Access-Control-Allow-Origin':'null','Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'X-Daily, X-Model, X-Period, X-Daily-Page, Content-Type','Vary':'Origin'});return res.end();
+ }
+ const embedded=(origin==='null'||!origin)&&req.headers['x-daily-page']===pageKey;
+ if(req.method!=='POST'||(origin!==`http://${host}`&&!embedded)||req.headers['x-daily']!=='1')return fail(403,'请刷新并从日报页面操作');
+ if(embedded&&origin==='null'){res.setHeader('Access-Control-Allow-Origin','null');res.setHeader('Vary','Origin')}
  if(req.url==='/reports'){
   try{
    let body='';req.setEncoding('utf8');
@@ -61,7 +76,9 @@ const server=createServer(async(req,res)=>{
   try{
    let input='';req.setEncoding('utf8');
    for await(const chunk of req){input+=chunk;if(input.length>60000)return fail(413,'素材过长，请精简后重试')}
-    return fail(200,await generate(input,fetch,{DAILY_MODEL:model,DAILY_GATEWAY_KEY:process.env.DAILY_GATEWAY_KEY}));
+    const mode=req.headers['x-period']||'daily';
+    if(!['daily','week','month'].includes(mode))return fail(400,'无效周期');
+    return fail(200,await generate(input,fetch,{DAILY_MODEL:model,DAILY_GATEWAY_KEY:process.env.DAILY_GATEWAY_KEY},null,instruction(mode,settings())));
   }catch{return fail(502,'模型未返回完整日报，请检查网关、模型与授权。原稿已保留。')}
   finally{busy=false}
  }

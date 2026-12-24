@@ -1,9 +1,9 @@
 {
   "name":"magpie-plugin-gateway-daily",
-  "version":"0.6.0",
+  "version":"0.7.1",
   "description":"本机网关会话日报 · 按日筛选并复核工作进度",
   "type":"module",
   "main":"./index.mjs",
   "exports":"./index.mjs",
-  "magpie":{"page":{"title":"Gateway daily","titles":{"zh":"网关日报"},"file":"boot.html","service":{"port":3497}}}
+  "magpie":{"page":{"title":"Gateway daily","titles":{"zh":"网关日报"},"file":"page/index.html","service":{"port":3497}}}
 }

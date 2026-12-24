@@ -6,6 +6,7 @@ import {execFile} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {reports,settings,keyFor} from './reports.mjs';
 import {generate} from './ai.mjs';
+import {instruction,renderReport} from './layout.mjs';
 
 const minute=60000,day=1440*minute,offset=480*minute;
 const stamp=t=>new Date(t+offset).toISOString().slice(0,16).replace('T',' ');
@@ -45,18 +46,17 @@ export async function execute(mode,date,model,log,reader=collect,ai=generate){
  if(result.errors||result.usageFailed||result.cache?.failures)throw Error('数据读取不完整，请检查授权、网关或缓存');
  if(mode==='collect'){log.status=items.length?'采集完成':'无可用素材';return}
  if(!items.length){log.status='无可用素材';return}
- const title=titles[mode],pending=[...new Set(items.flatMap(x=>x.pending||[]))];
+ const title=titles[mode];
  const material=items.map(x=>({日期:x.day,项目:x.project,主题:x.topic,历史仅供参考:x.history,当日诉求:x.ask,操作:x.steps,当日进展:x.highlights}));
  let body;
  if(model){
   const input=JSON.stringify({类型:title,日期:result.date,未提取:result.missing,事项:material});
   check(input.length<=60000,'素材过长，请使用预览模式精简');
-  try{body=await ai(input,fetch,{DAILY_MODEL:model,DAILY_GATEWAY_KEY:process.env.DAILY_GATEWAY_KEY},log)}catch{throw Error('模型调用失败，请检查网关和额度')}
+  try{body=await ai(input,fetch,{DAILY_MODEL:model,DAILY_GATEWAY_KEY:process.env.DAILY_GATEWAY_KEY},log,instruction(mode,cfg))}catch{throw Error('模型调用失败，请检查网关和额度')}
  }else{
   body=[...new Set(items.map(x=>[[x.day,x.project,x.topic].filter(Boolean).join(' · '),...x.highlights].join('\n')))].map((s,i)=>`${i+1}. ${s}`).join('\n\n');
  }
- const vars={日期:result.date,类型:title,正文:body,事项数:items.length,待办:pending.map(p=>'- '+p).join('\n')||'暂无明确待办'};
- const text=cfg.templates[mode].replace(/\{(日期|类型|正文|待办|事项数)\}/g,(_,k)=>vars[k]);
+ const text=renderReport(cfg,{...result,mode,title},items,body,!!model);
  const out=reports({action:'save',mode,date,directory:cfg.directory,text,task:true});
  log.path=out.path;log.status=out.name.includes('-AI-')?'已另存副本':'已保存';log.missing=result.missing?.length||0;
 }

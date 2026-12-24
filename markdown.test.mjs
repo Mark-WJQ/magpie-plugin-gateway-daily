@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {dailyTemplate,renderReport} from './layout.mjs';
+const render=(body='',ai=false)=>renderReport({templates:{daily:dailyTemplate}},{date:'2026-12-23',mode:'daily'},[{agent:'dsh',project:'mall',topic:'**订单**',highlights:['# #488 取证 ## 1. 结论 **已修复** `订单`。 ## 2. 证据 | 单 | 状态 | |---|---| | #488 | test |'],pending:['待核实 **测试 | A | B |']}],body,ai);
+const raw=render();
+assert.ok(raw.includes('已修复'));
+assert.ok(!raw.includes('## 1. 结论')&&!raw.includes('| 单 |')&&!raw.includes('**'),'会话中的表格、标题和残缺强调不得进入正文');
+const ai=render('```markdown\r\n## 工作日报\r\n### 项目\r\n1. **已验证**\r\n## 精简日报\r\n核对订单\r\n## 缺陷与评审\r\n| 编号 | 进度 |\r\n|---|---|\r\n| #488 | 已修复 |\r\n```',true);
+assert.ok(!ai.includes('```')&&ai.includes('**已验证**')&&ai.includes('| #488 | 已修复 |'));
+assert.equal(ai.match(/^## /gm).length,4);
+assert.ok(render('## 工作日报\n```js\nconst x=1;\n```\n## 精简日报\n精简\n## 缺陷与评审\n无',true).includes('```js'));
+console.log('本地摘录、AI 外层围栏、内部代码和表格通过');

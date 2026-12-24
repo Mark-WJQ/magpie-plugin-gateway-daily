@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import {homedir} from 'node:os';
 import {join,resolve,relative,isAbsolute} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
+import {dailyTemplate,prompts} from './layout.mjs';
 
 const day=86400000;
 const data=()=>process.env.DAILY_DATA_DIR||join(homedir(),'.local/share/magpie-gateway-daily');
 const roots=()=>[homedir(),...(process.env.DAILY_REPORT_ROOTS||'').split(':').filter(isAbsolute)].map(p=>resolve(p));
-const defaults=()=>({directory:join(roots()[1]||join(homedir(),'Documents'),'Magpie工作报告'),auto:true,templates:{daily:'# 工作日报｜{日期}\n\n## 今日工作\n{正文}\n\n## 待跟进\n{待办}',week:'# 工作周报｜{日期}\n\n{正文}',month:'# 工作月报｜{日期}\n\n{正文}'}});
+const legacy='# 工作日报｜{日期}\n\n## 今日工作\n{正文}\n\n## 待跟进\n{待办}';
+const defaults=()=>({directory:join(roots()[1]||join(homedir(),'Documents'),'Magpie工作报告'),auto:true,templates:{daily:dailyTemplate,week:'# 工作周报｜{日期}\n\n{正文}',month:'# 工作月报｜{日期}\n\n{正文}'}});
 const check=(ok,msg)=>{if(!ok)throw new Error(msg)};
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const modeOf=m=>{check(['daily','week','month'].includes(m),'未知报告类型');return m};
@@ -41,19 +43,22 @@ function atomic(dir,name,content){
 export function settings(){
  const file=join(data(),'report-settings.json');
  const cfg=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):defaults();
- return {...cfg,roots:roots(),defaults:defaults().templates,defaultDirectory:defaults().directory};
+ if(!cfg.prompts&&cfg.templates.daily===legacy)cfg.templates.daily=dailyTemplate;
+ return {...cfg,prompts:{...prompts,...cfg.prompts},defaultPrompts:prompts,roots:roots(),defaults:defaults().templates,defaultDirectory:defaults().directory};
 }
 function configure(input){
- const templates={};
+ const templates={},custom={};
  for(const mode of ['daily','week','month']){
   const t=input.templates?.[mode];
   check(typeof t==='string'&&t.length<=12000&&t.includes('{正文}'),'每份模板须含 {正文}，且不超过 12000 字');
   templates[mode]=t;
+  const p=input.prompts?.[mode]??settings().prompts[mode];
+  check(typeof p==='string'&&p.trim().length&&p.length<=6000,'提示语不能为空或超过 6000 字');custom[mode]=p.trim();
  }
  const directory=folder(input.directory,true);
  fs.accessSync(directory,fs.constants.W_OK);
  fs.mkdirSync(data(),{recursive:true,mode:0o700});
- atomic(data(),'report-settings.json',JSON.stringify({directory,auto:input.auto===true,templates}));
+ atomic(data(),'report-settings.json',JSON.stringify({directory,auto:input.auto===true,templates,prompts:custom}));
  return settings();
 }
 const validName=(mode,name)=>typeof name==='string'&&(mode==='month'?/^\d{4}-\d\d(?:-AI-[a-f0-9]{12})?\.md$/:/^\d{4}-\d\d-\d\d(?:-AI-[a-f0-9]{12})?\.md$/).test(name);
