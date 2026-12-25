@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {defaults,filterItems} from './filters.mjs';
+const base={agent:'dsh',project:'',source:'网关归档',basis:'待核对',turns:1,highlights:[]};
+const candidate=(topic,ask=topic)=>({...base,topic,ask,last:topic});
+const local=(topic,link)=>({...base,topic,link,project:'商城',source:'本地补充',basis:'DSH 来源',highlights:['父记录']});
+const data={items:[candidate('Generate the session title from JSON'),candidate('Update the session title'),candidate('You are performing a CONTEXT CHECKPOINT COMPACTION'),candidate('写 RED（两单）。',''),candidate('新任务（复用你）。修禅道 #500 + #501'),candidate('Summarize the following release'),candidate('Reply with details'),candidate('已完成部署',''),{...candidate('真实任务'),basis:'网关分组'},local('订单','p'),{...local('子任务','s'),parentLink:'p',highlights:['已验证'],last:'已验证'},local('Bug #123 订单','a'),local('Bug #123 复验','b'),{...local('Bug #123','c'),project:'其他'},local('Bug #123 和 #124','d')]};
+const a=filterItems(data,defaults,true);assert.equal(a.items.length,8);assert.equal(a.excluded.length,7);
+assert.deepEqual(a.items.find(x=>x.link==='p').highlights,['父记录','关联事项：子任务','已验证']);
+assert.equal(a.items.find(x=>x.link==='a').merged,1);
+assert.equal(filterItems(data,Object.fromEntries(Object.keys(defaults).map(k=>[k,false]))).items.length,data.items.length);
+assert.equal(filterItems({items:[{...local('子任务','s'),parentLink:'absent'}]},defaults).items.length,1);
+assert.equal(filterItems({items:[{...local('父','p'),day:'1'},{...local('子','s'),day:'2',parentLink:'p'}]},defaults).items.length,2);
+assert.equal(filterItems({items:[{...local('用户工作','p'),ask:'Update the session title'}]},defaults).items[0].ask,'');
+assert.ok(!filterItems(data,defaults).excluded);
+console.log('内部调用、无目录真实工作、父子关联、跨天隔离、工单去重与配置开关通过');

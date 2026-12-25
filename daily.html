@@ -4,8 +4,10 @@
 details{margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:10px}summary{font-weight:600;cursor:pointer}select{max-width:100%;padding:7px}#directory{flex:1;min-width:180px}#template{height:180px;margin-top:10px}#saved,#location{overflow-wrap:anywhere}#history{max-width:58%}code{user-select:all}
 #preview{overflow-wrap:anywhere}#preview table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;margin:12px 0}#preview td,#preview th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}#preview .metrics td{text-align:center;font-size:1.5em;font-weight:bold}#preview .metrics th{text-align:center;font-weight:400}#preview button[aria-pressed=true]{background:var(--accent);color:white}#preview h2{font-size:22px}#preview h3{margin:18px 0 6px}#preview p{margin:6px 0}#promptText{height:150px}#preview progress{width:35%;accent-color:var(--accent)}
 #preview{max-width:900px;margin:12px auto;padding:0 10px;line-height:1.85}#preview article{overflow-x:auto}#preview h1{font-size:1.65em;line-height:1.35}#preview h2{border-bottom:1px solid var(--line);padding-bottom:6px;margin-top:1.5em}#preview ul,#preview ol{padding-left:1.8em}#preview li+li{margin-top:.4em}#preview blockquote{margin:1em 0;border-left:4px solid var(--accent);padding:4px 16px}#preview pre{overflow:auto;padding:14px;border-radius:8px;background:#80808015;line-height:1.5}#preview :not(pre)>code{background:#80808020;padding:2px 5px;border-radius:4px}#preview a{text-decoration:underline;text-underline-offset:3px;color:inherit}#preview hr{border:0;border-top:1px solid var(--line)}#preview tr:nth-child(even){background:#8080800c}#preview nav{margin:12px 0}#preview th{white-space:nowrap}
+#historyPanel nav{margin-top:14px;gap:8px}#historyQuery{flex:1;min-width:130px}#reportList{width:100%;border-collapse:collapse;font-size:14px;text-align:left;margin-top:12px}#reportList td,#reportList th{padding:12px 8px;border-bottom:1px solid var(--line);vertical-align:middle}#reportList th{opacity:.72;font-weight:500}#reportList td:not(:nth-child(2)){white-space:nowrap}#reportList td:nth-child(2){min-width:150px;overflow-wrap:anywhere}#reportList tr:hover{background:#859d9510}#reportList button,#pager button{font-size:13px;padding:4px 9px}#reportList small{display:block}#pager{justify-content:flex-end}#pageLabel{margin-right:auto}#archiveNote,#gitPath{overflow-wrap:anywhere}#historyPanel summary{font-weight:650}#reportList .tag{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-right:6px}#reportList time{font-variant-numeric:tabular-nums}
 </style>
 <header><h1>网关工作摘要</h1><select id="period" aria-label="周期" style="font:inherit;padding:8px"><option value="daily">日报</option><option value="week">周报</option><option value="month">月报</option></select><input id="date" type="date" aria-label="上海日期"><button id="load" class="primary">读取所选周期</button></header>
+<details><summary>运行环境检查</summary><button id="diagnose">开始检查</button> <small>只检查本机权限、素材和模型目录，不调用推理。</small><div id="health" role="status"></div></details>
 <details open><summary>立即执行与定时任务</summary>
 <p>立即执行使用顶部日期和已保存的任务设置，无需启用定时。采集只更新摘要；报告任务会直接保存，不覆盖已有正式稿。</p>
 <div id="jobs"></div>
@@ -13,11 +15,21 @@ details{margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:10
 <details><summary>定时设置 · 北京时间</summary>
 <p>勾选任务后保存才会启用。取消勾选并保存即可关闭。</p><div id="timers"></div>
 <p>日报执行日 <span id="weekdays"></span></p>
-<nav>任务模型<select id="taskModel"><option value="">仅本地，不调用模型</option></select>失败重试 <select id="retry"><option>0</option><option>1</option><option>2</option><option>3</option></select> 次（间隔 5 分钟）</nav>
+<h3>各周期任务模型</h3><div id="taskModels"></div>
+<h3>日报生成质量</h3>
+<nav><select id="quality" aria-label="日报生成质量"><option value="fast">快速 · 单次归纳</option><option value="standard">标准 · 提取事实后归纳</option><option value="high">高质量 · 再按原始证据复核</option></select></nav>
+<p>提取事实 <select id="extract" aria-label="提取模型"></select> 复核 <select id="review" aria-label="复核模型"></select></p>
+<small>只影响 AI 日报，手动和定时共用。提取与复核会接收选中的原始素材；归纳接收提取后的事实。标准模式通常调用 2 次，高质量通常 3 次，长材料可能分批。保存后生效。</small>
+<button id="recommend">填入推荐模型</button> <small>日报用 DeepSeek V4 Pro，周报和月报用 GPT-6.3-astra。保存后生效，不改变定时开关。</small>
+<nav>失败重试 <select id="retry"><option>0</option><option>1</option><option>2</option><option>3</option></select> 次（间隔 5 分钟）</nav>
 <p><input id="catchup" type="checkbox"> 启动时补执行每类最近一次错过的任务</p>
 <p>选用模型后，手动和定时报告均会将非待核对素材（可能含正式日报）交给模型供应商，不再逐次预览，可能产生费用。需要筛选请使用下方 AI 归纳。</p>
 <button id="saveTasks">保存任务设置</button> <small id="taskNotice" role="status"></small></details>
 <details><summary>执行记录</summary><button id="reloadLog">刷新记录</button><div id="logs" style="overflow-wrap:anywhere"></div></details></details>
+<details><summary>素材过滤设置</summary>
+<div id="filterOptions"></div><button id="saveFilters" disabled>保存过滤规则</button> <small id="filterMsg" role="status"></small>
+<p>隐藏不删除原始归档。父子合并仅保留同日可靠关联；待核对记录不会自动入稿。</p>
+<details><summary id="excludedTitle">查看过滤和归并记录</summary><div id="excluded"></div></details></details>
 <details id="settings"><summary>保存位置、模板与 AI 提示语</summary>
 <p>报告根目录（自动创建 daily、week、month 子目录）</p>
 <nav><input id="directory" aria-label="报告根目录"><button id="defaultDir">恢复默认目录</button></nav>
@@ -30,14 +42,29 @@ details{margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:10
 <small>按上方周期独立设置。保存后用于预览生成、立即执行和定时生成。提示语将随素材发给所选模型，请勿填写密钥。仅本地模式不调用模型。</small>
 <nav><button id="configure" class="primary">保存设置</button><small id="notice" role="status"></small></nav></details>
 <small id="location"></small>
-<details><summary>历史报告</summary><nav><select id="historyKind" aria-label="历史类型"><option value="daily">日报</option><option value="week">周报</option><option value="month">月报</option></select><select id="history" aria-label="已保存报告"></select><button id="refresh">刷新</button><button id="open">打开到编辑区</button></nav><small>打开将替换草稿。编辑正式稿后点保存；AI 副本仅供查看、导出。周报和月报优先复用正式日报，缺少时使用摘要。</small></details>
-<p id="stats" role="status">北京时间 · 提取时仅在本机保存摘要。历史仅用于理解，不计入当天成果。</p>
+<details id="historyPanel" open><summary>历史报告</summary>
+<nav><select id="historyKind" aria-label="历史类型"><option value="all">全部类型</option><option value="daily">日报</option><option value="week">周报</option><option value="month">月报</option></select>搜索主题或日期<input type="search" id="historyQuery" aria-label="搜索主题或周期"><button id="refresh">刷新</button></nav>
+<div style="overflow-x:auto"><table id="reportList"><thead><tr><th>周期</th><th>主题</th><th>生成时间 · 北京</th><th>操作</th></tr></thead><tbody id="historyRows"></tbody></table></div>
+<nav id="pager"><small id="pageLabel" role="status"></small><select id="pageSize" aria-label="每页条数"><option value="5">5 条/页</option><option value="10" selected>10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option></select><button id="previous">上一页</button><span id="pageNumber"></span><button id="next">下一页</button></nav>
+<small>旧报告的时间按文件创建或修改时间估算。预览不替换草稿；编辑会替换当前编辑区。</small>
+<details><summary>周报 Git 归档</summary><p><input type="checkbox" id="gitWeekly"> 今后保存周报时自动提交到独立的本地 Git 仓库（含副本）</p><small>仅归档周报 Markdown，不包含日报、月报、会话或配置。不自动推送到远端。更换报告目录后使用独立仓库。</small><p id="gitPath"></p><button id="saveGit">保存归档设置</button></details>
+<details><summary>远端仓库 · GitHub / GitLab</summary>
+<p>仅推送选中的周报 Markdown。请使用有权写入的独立私有仓库；插件不检查仓库可见性。</p>
+<label>Git 克隆地址（HTTPS 或 SSH，支持自建 GitLab）<input id="remoteUrl" style="display:block;width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false"></label>
+<nav>分支 <input aria-label="远端分支" id="remoteBranch" value="main"> 子目录 <input aria-label="仓库内目录" id="remoteFolder" value="weekly"></nav>
+<small>使用本机 Git 已配置的凭据或 SSH 密钥。不要填写密码或令牌。子目录留空表示仓库根目录。连接检查只验证读取。</small>
+<p><input type="checkbox" id="autoPush"> 保存正式周报后自动推送（含定时生成的正式稿，不含 AI 副本）</p>
+<nav><button id="checkRemote">检查连接</button><button id="saveRemote" class="primary">保存远端设置</button><button id="disconnect">解除关联</button></nav>
+<p id="remoteMessage" role="status"></p></details>
+<small id="destination" style="overflow-wrap:anywhere"></small><p id="archiveNote" role="status"></p></details>
+<p id="stats" role="status">北京时间 · 周报自动补采缺少的日期，优先使用正式日报。可先选周报并读取，查看覆盖情况后再生成。</p>
+<details id="coveragePanel" hidden open><summary id="coverageTitle">周报素材覆盖</summary><div id="coverage" style="overflow-x:auto"></div><small>按北京时间从周一到周日，不包含未来日期。会话数来自授权摘要，正式稿无对应摘要时显示 —。缺少记录不代表当天没有工作。</small></details>
 <details id="reportCard" hidden open><summary>报告预览</summary><div id="preview"></div></details>
 <main><section><h2>会话来源</h2><small>默认勾选 ID 匹配或明确标记 Magpie 的会话。待核对项可能未经过网关。</small><div id="list"></div></section>
 <section><h2 id="heading">报告编辑区</h2><small>手工修改后请保存。按勾选重写会覆盖编辑区。</small><textarea id="draft" aria-label="报告草稿"></textarea>
 <nav><button id="build">按勾选重写草稿</button><button id="save" class="primary">保存正式稿</button><button id="export">导出 Markdown</button><button id="copy">复制</button><small id="msg" role="status"></small></nav><p id="saved" role="status"></p>
 <details><summary>AI 归纳（可选）</summary><p id="model">选择模型并点击发送后，下方素材会经 Magpie 发给供应商，可能产生费用。请先删除敏感信息。</p><select id="models" style="max-width:100%;padding:7px" aria-label="归纳模型"><option value="">仅本地 · 不调用模型</option></select>
-<button id="prepare">预览勾选素材</button><textarea id="input" aria-label="发送前可删改的摘要素材" style="height:22vh"></textarea>
+<p id="stageInfo"></p><button id="prepare">预览勾选素材</button><textarea id="input" aria-label="发送前可删改的摘要素材" style="height:22vh"></textarea>
 <button disabled id="send">发送以上素材并生成日报</button><p role="status" id="feedback"></p><textarea hidden id="answer" aria-label="AI 日报"></textarea><button hidden id="accept">用 AI 结果替换草稿</button></details></section></main>
 <script>
 /*MARKDOWN_RENDERER*/
@@ -72,7 +99,7 @@ function build(){
 $('build').onclick=build;
 $('load').onclick=async()=>{
  if(!date.value||!date.checkValidity())return date.reportValidity();
- $('load').disabled=date.disabled=$('period').disabled=true;$('stats').textContent='正在核对摘要与会话来源…';
+ $('load').disabled=date.disabled=$('period').disabled=true;$('coveragePanel').hidden=true;$('stats').textContent=$('period').value==='week'?'正在检查本周各天，补采缺失摘要并刷新当天…':'正在核对摘要与会话来源…';
  try{
   const res=await post('/'+$('period').value+'/'+date.value);
   if(!res.ok)throw Error(await res.text());
@@ -80,14 +107,19 @@ $('load').onclick=async()=>{
   for(const x of result.items){
    const label=document.createElement('label'),box=document.createElement('input'),meta=document.createElement('small');
    box.type='checkbox';box.checked=x.basis!=='待核对';box.onchange=()=>{resetAI();$('msg').textContent='选择有变化，请点击重写草稿'};
-   meta.textContent=[x.day,x.agent,x.project,x.source,x.basis,x.cross?'跨天':'',x.cut?'对话文本有截断':'',x.turns?x.turns+' 条关联':''].filter(Boolean).join(' · ');
+   meta.textContent=[x.day,x.agent,x.project,x.source,x.basis,x.cross?'跨天':'',x.cut?'对话文本有截断':'',x.turns?x.turns+' 条关联':'',x.merged?'合并 '+x.merged+' 条':''].filter(Boolean).join(' · ');
    label.append(box,' '+x.topic,meta);list.append(label);
    if(x.history){const detail=document.createElement('small');detail.textContent='历史（不入稿）：'+x.history;label.append(detail)}
    if(x.pending.length){const detail=document.createElement('small');detail.textContent='可能待办（需复核）：'+x.pending.join('；');label.append(detail)}
   }
   $('stats').textContent=`${result.date} · ${result.saved?'已存摘要 · ':''}网关有效记录 ${result.gateway.count} 条（对话文本截断 ${result.gateway.cut} 条） · ${result.items.length} 项（待核对 ${result.items.filter(x=>x.basis==='待核对').length}） · 读取异常 ${result.errors} 处`;
   if(result.days)$('stats').textContent+=` · 已汇总 ${result.days.length} 天（正式日报 ${result.formal} 天），缺少 ${result.missing.length} 天`;
+  if(result.coverage)showCoverage(result.coverage);
   if(result.usageFailed)$('stats').textContent+=' · 用量记录不可用';
+  $('excluded').replaceChildren();const excluded=result.excluded||[];
+  $('excludedTitle').textContent='查看过滤和归并记录（'+excluded.length+'）';
+  for(const x of excluded){const line=document.createElement('p');line.textContent=[x.reason,x.day,x.agent,x.project,x.topic].filter(Boolean).join(' · ');$('excluded').append(line)}
+  if(excluded.length)$('stats').textContent+=' · 过滤或归并 '+excluded.length+' 条';
   if(!result.gateway.count&&!result.days)$('stats').textContent+=' · 无当日网关归档，仅列本地补充';
   if(!dirty)build();else $('msg').textContent='保留原稿，点击重写以使用新会话';
  }catch(e){$('stats').textContent=e.message+' 原有草稿未更新。'}finally{$('load').disabled=date.disabled=$('period').disabled=false}
@@ -96,19 +128,28 @@ $('copy').onclick=async()=>{if(!draft.value)return;try{await navigator.clipboard
 const selected=()=>result.items.filter((x,i)=>list.children[i].firstChild.checked);
 let revision=0,model='';
 function resetAI(){revision++;aiVersion=null;$('input').value='';$('answer').hidden=$('accept').hidden=true;$('feedback').textContent='';$('send').disabled=true}
-const post=(url,body)=>fetch('.'+url,{method:'POST',headers:{'X-Daily':'1','X-Daily-Page':'__DAILY_PAGE_KEY__','X-Model':encodeURIComponent(model),'X-Period':result?.mode||'daily'},body});
-const catalogReady=post('/models').then(r=>r.json()).then(ids=>{for(const id of ids){$('models').add(new Option(id,id));$('taskModel').add(new Option(id,id))}if(!ids.length)$('model').textContent='无可用模型，当前仅本地提取。'}).catch(()=>{$('model').textContent='无法读取模型目录'});
+const post=(url,body)=>fetch('.'+url,{method:'POST',headers:{'X-Daily':'1','X-Daily-Page':'__DAILY_PAGE_KEY__','X-Model':encodeURIComponent(model),'X-Period':url==='/summarize'?(result?.mode||'daily'):$('period').value,...(url==='/summarize'?{'X-Quality':encodeURIComponent(JSON.stringify(savedConfig?.quality))}:{})},body});
+const filterLabels={titles:'过滤自动标题生成和更新',compaction:'过滤上下文压缩',fragments:'隐藏无目录的派单及短过程片段',children:'合并同日父子会话',issues:'合并同项目明确相同的缺陷或需求'};
+async function filterApi(rules){const res=await post('/filters',JSON.stringify({rules}));if(!res.ok)throw Error(await res.text());return res.json()}
+filterApi().then(rules=>{for(const [k,text] of Object.entries(filterLabels)){const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.id='filter-'+k;box.checked=rules[k];label.append(box,' '+text);$('filterOptions').append(label)}$('saveFilters').disabled=false}).catch(e=>$('filterMsg').textContent=e.message);
+action('saveFilters',async()=>{await filterApi(Object.fromEntries(Object.keys(filterLabels).map(k=>[k,$('filter-'+k).checked])));$('filterMsg').textContent='已保存，重新读取周期后刷新素材。'},'filterMsg');
+const catalogReady=post('/models').then(r=>r.json()).then(ids=>{for(const id of ids)$('models').add(new Option(id,id));if(!ids.length)$('model').textContent='无可用模型，当前仅本地提取。'}).catch(()=>{$('model').textContent='无法读取模型目录'});
 $('models').onchange=()=>{model=$('models').value;$('send').disabled=!model||!$('input').value};
 $('prepare').onclick=()=>{
  resetAI();if(!result||!selected().length)return;
- $('input').value=JSON.stringify({类型:result.title,日期:result.date,未提取:result.missing,事项:selected().map(x=>({日期:x.day,项目:x.project,主题:x.topic,历史仅供参考:x.history,当日诉求:x.ask,操作:x.steps,当日进展:x.highlights}))},null,2);
+ const prepared=prepare(result,selected(),result.title);
+ result.compressed=!!prepared.说明;
+ $('input').value=JSON.stringify(prepared,null,2);
+ if(result.compressed)$('feedback').textContent='长周报已按事项节选，正式日报保留原文。请检查后发送。';
  $('send').disabled=!model;
 };
 $('send').onclick=async()=>{
  const id=++revision;aiVersion=null;$('send').disabled=true;$('feedback').textContent='生成中…';$('answer').hidden=$('accept').hidden=true;
- try{const res=await post('/summarize',$('input').value),text=await res.text();if(id!==revision)return;
+ try{let payload=$('input').value;
+  if(result.mode==='week'){try{payload=JSON.stringify(JSON.parse(payload))}catch{}if(payload.length>60000)throw Error('周报素材仍超过 6 万字符，请精简后发送。')}
+  const res=await post('/summarize',payload),text=await res.text();if(id!==revision)return;
   if(!res.ok)throw Error(text);$('answer').value=format(text,result,selected(),true);$('answer').hidden=$('accept').hidden=false;$('feedback').textContent='请核对结果，原稿尚未改变。';preview($('answer').value,'AI 结果预览（尚未替换编辑区）');
-  if(cfg.auto){const out=await api({action:'save',...target(result),ai:true,text:$('answer').value});if(id===revision){$('feedback').textContent='已自动保存：'+out.path;aiVersion=out.name.includes('-AI-')?null:out.version;await refresh()}}}
+  if(cfg.auto){const out=await api({action:'save',...target(result),ai:true,text:$('answer').value});if(id===revision){$('feedback').textContent='已自动保存：'+out.path+gitNote(out);aiVersion=out.name.includes('-AI-')?null:out.version;await refresh()}}}
   catch(e){if(id===revision)$('feedback').textContent=e.message}finally{if(id===revision)$('send').disabled=!model}
 };
 let aiVersion=null;
@@ -118,6 +159,7 @@ function action(id,fn,output='saved'){$(id).onclick=async()=>{try{$(id).disabled
 let templates={},prompts={};
 function showSettings(c){
  cfg=c;templates={...c.templates};$('directory').value=c.directory;$('auto').checked=c.auto;
+ $('gitWeekly').checked=c.gitWeekly;$('gitPath').textContent='本地仓库（首次归档时创建）：'+c.gitDirectory;
  $('location').textContent='正式报告目录：'+c.directory;$('roots').textContent='允许的根目录：'+c.roots.join('、')+'。更换目录不会搬移旧报告。';
  prompts={...c.prompts};$('kind').onchange();
 }
@@ -133,23 +175,76 @@ action('configure',async()=>{
  if(editing&&old!==cfg.directory){editing.directory=cfg.directory;delete editing.version}
  resetAI();$('notice').textContent='已保存。新模板从下次生成开始使用。';await refresh();
 },'notice');
-async function refresh(){
- const mode=$('historyKind').value;const {names}=await api({action:'list',mode,directory:cfg.directory});
- if(mode!==$('historyKind').value)return;
- $('history').replaceChildren(...names.map(n=>new Option(n,n)));if(!names.length)$('history').add(new Option('暂无报告',''));
+let historyPage=1,historyRequest=0,searchTimer;
+const gitNote=out=>(out.gitError?' · '+out.gitError:out.git?' · Git '+out.git.commit:'')+(out.remoteError?' · 远端未确认：'+out.remoteError:out.remote?' · 远端 '+out.remote.commit:'');
+let remote=null,remoteDir='';
+const remoteForm=()=>({url:$('remoteUrl').value.trim(),branch:$('remoteBranch').value.trim()||'main',folder:$('remoteFolder').value.trim(),auto:$('autoPush').checked});
+const remoteApi=(op,extra={})=>api({action:'remote',op,directory:cfg.directory,previous:remote,...extra});
+function remoteView(c){
+ remote=c;remoteDir=cfg.directory;
+ $('remoteUrl').value=c?.url||'';$('remoteBranch').value=c?.branch||'main';$('remoteFolder').value=c?.folder??'weekly';$('autoPush').checked=!!c?.auto;
+ $('destination').textContent=c?`周报远端：${c.url} · ${c.branch} · /${c.folder} · ${c.auto?'正式稿自动推送':'仅手动推送'}`:'周报远端：未配置';
 }
-action('refresh',refresh);$('historyKind').onchange=()=>$('refresh').click();
-action('open',async()=>{
- const name=$('history').value,mode=$('historyKind').value;if(!name)return;
+for(const id of ['remoteUrl','remoteBranch','remoteFolder'])$(id).oninput=()=>{$('autoPush').checked=false;$('remoteMessage').textContent='目标已修改，保存前仍使用原设置。'};
+action('checkRemote',async()=>{
+ $('remoteMessage').textContent='正在连接…';const out=await remoteApi('check',{config:remoteForm()});
+ $('remoteMessage').textContent=out.exists?'可读取目标分支：'+out.tip:'仓库可读，目标分支不存在。首次推送将新建独立分支。';
+},'remoteMessage');
+for(const id of ['saveRemote','disconnect'])action(id,async()=>{
+ const config=id==='disconnect'?null:remoteForm();const saved=await remoteApi('save',{config});remoteView(saved);
+ $('remoteMessage').textContent=saved?'设置已保存，未上传任何历史报告。':'已解除关联，不会删除远端内容。';await refresh();
+},'remoteMessage');
+action('saveGit',async()=>{
+ const c=await api({action:'gitSettings',directory:cfg.directory,gitWeekly:$('gitWeekly').checked});cfg.gitWeekly=c.gitWeekly;
+ $('archiveNote').textContent=c.gitWeekly?'已开启本地周报自动归档。已有周报可逐条归档。':'自动归档已关闭，已有 Git 历史保留。';
+},'archiveNote');
+async function refresh(page=1){
+ if(!cfg)return;
+ const seq=++historyRequest,mode=$('historyKind').value,directory=cfg.directory;
+ if(remoteDir!==directory){const c=await remoteApi('get');if(seq!==historyRequest)return;remoteView(c)}
+ const result=await api({action:'history',mode,directory,page,size:+$('pageSize').value,query:$('historyQuery').value});
+ if(seq!==historyRequest)return;
+ historyPage=result.page;$('historyRows').replaceChildren();
+ const add=(parent,tag,text)=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);return el};
+ for(const x of result.rows){
+  const row=$('historyRows').insertRow(),period=row.insertCell(),topic=row.insertCell(),time=row.insertCell(),ops=row.insertCell();
+  add(period,'span',titles[x.mode]).className='tag';add(period,'small',x.period);
+  add(topic,'strong',x.subject);add(topic,'small',x.copy?'AI 副本':'正式稿');topic.title=x.name;
+  const stamp=ms=>new Date(ms+28800000).toISOString().slice(0,19).replace('T',' ');
+  add(time,'time',stamp(x.generated)).title='最后修改：'+stamp(x.modified);if(x.estimate)add(time,'small','估算');
+  function button(text,fn){const b=add(ops,'button',text);b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){$('archiveNote').textContent=e.message}finally{b.disabled=false}}}
+  button('预览',()=>openReport(x,false));button(x.copy?'打开':'编辑',()=>openReport(x,true));
+  if(x.mode==='week')button('存入 Git',async()=>{
+   const out=await api({action:'archive',mode:x.mode,name:x.name,directory});$('archiveNote').textContent=`${x.period} · ${out.changed?'已提交':'内容未变'} · ${out.commit} · ${out.repo}`;
+  });
+  if(x.mode==='week'&&remote)button('推送远端',async()=>{
+   if(directory!==cfg.directory||JSON.stringify(remote)!==JSON.stringify(remoteForm()))throw Error('请先保存远端设置或刷新页面');
+   $('archiveNote').textContent='正在推送 '+x.name+' …';
+   const out=await remoteApi('push',{name:x.name});$('archiveNote').textContent=`${out.changed?'已推送':'远端内容一致'} · ${out.path} · ${out.commit}`;
+  });
+ }
+ if(!result.total){const cell=$('historyRows').insertRow().insertCell();cell.colSpan=4;cell.textContent='没有符合条件的报告'}
+ $('pageLabel').textContent=`共 ${result.total} 份`+(result.skipped?` · 跳过 ${result.skipped} 份不可读文件`:'');
+ $('pageNumber').textContent=`${result.page} / ${result.pages}`;$('previous').disabled=result.page<=1;$('next').disabled=result.page>=result.pages;
+}
+action('refresh',()=>refresh(),'archiveNote');
+const browse=p=>refresh(p).catch(e=>$('archiveNote').textContent=e.message);
+$('previous').onclick=()=>browse(historyPage-1);$('next').onclick=()=>browse(historyPage+1);
+$('historyKind').onchange=$('pageSize').onchange=()=>browse(1);
+$('historyQuery').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>browse(1),200)};
+async function openReport({name,mode,period,subject},edit){
  const directory=cfg.directory,out=await api({action:'open',mode,name,directory});
+ if(directory!==cfg.directory)return;
+ if(!edit){activeTab='全文预览';preview(out.text,period+' · '+subject+'（只读预览）');$('reportCard').open=true;$('reportCard').scrollIntoView();return}
  editTarget({mode,date:mode==='month'?name.slice(0,7)+'-01':name.slice(0,10),version:out.version,copy:name.includes('-AI-'),directory});
  draft.value=out.text;dirty=true;$('saved').textContent=out.path;$('msg').textContent='已打开历史报告';resetAI();preview(draft.value);
-});
+ $('heading').scrollIntoView();
+}
 action('save',async()=>{
  if(!draft.value.trim())throw Error('请先生成或填写报告');
  if(!editing)editTarget({mode:$('period').value,date:date.value,directory:cfg.directory});
  const dest=editing,out=await api({action:'save',...dest,text:draft.value});if(dest!==editing)return;
- dest.version=out.version;dirty=true;$('saved').textContent='已保存：'+out.path;$('historyKind').value=dest.mode;await refresh();
+ dest.version=out.version;dirty=true;$('saved').textContent='已保存：'+out.path+gitNote(out);$('historyKind').value=dest.mode;$('historyQuery').value='';await refresh();
 });
 action('export',()=>{
  if(!draft.value.trim())throw Error('编辑区为空');
@@ -161,9 +256,28 @@ api({action:'settings'}).then(c=>{showSettings(c);$('load').disabled=false;retur
 const jobTitles={collect:'采集',...titles},jobModes=Object.keys(jobTitles);
 const taskApi=async input=>{const r=await post('/tasks',JSON.stringify(input)),s=await r.text();if(!r.ok)throw Error(s);return JSON.parse(s)};
 let savedConfig;
-function describe(row){return [row.time,row.trigger,jobTitles[row.mode],row.date,row.status,row.count+' 项',row.model,row.tokens!=null?row.tokens+' tokens':'',row.error,row.path].filter(Boolean).join(' · ')}
+function describe(row){return [row.time,row.trigger,jobTitles[row.mode],row.date,row.status,row.count+' 项',row.coverage?'覆盖 '+row.coverage.filter(x=>x.count).length+'/'+row.coverage.length+' 天':'',row.compressed?'长素材已节选':'',row.model,row.stages?.map(s=>s.stage+': '+s.model).join(' → '),row.facts?row.facts+' 条事实':'',row.tokens!=null?row.tokens+' tokens':'',row.error,row.path].filter(Boolean).join(' · ')}
+function matrix(id,head,rows){
+ const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;text-align:left';
+ for(const [i,row] of [head,...rows].entries()){
+  const tr=table.insertRow();for(const value of row){const cell=document.createElement(i?'td':'th');cell.textContent=value;cell.style.cssText='padding:7px;border-bottom:1px solid var(--line)';tr.append(cell)}
+ }
+ $(id).replaceChildren(table);
+}
+function showCoverage(rows){
+ const panel=$('coveragePanel');panel.hidden=false;panel.open=true;
+ $('coverageTitle').textContent=`周报素材覆盖 ${rows.filter(x=>x.count).length}/${rows.length} 天 · ${rows.filter(x=>x.reason).length} 天需关注`;
+ matrix('coverage',['日期','处理','来源','会话','入稿项','说明'],rows.map(x=>[x.date,x.action,x.source,x.sessions??'—',x.count,x.reason||'可用']));
+}
+action('diagnose',async()=>{
+ $('health').textContent='检查中…';const res=await post('/diagnostics','{}');if(!res.ok)throw Error('环境检查未完成');
+ matrix('health',['检查项','当前状态'],(await res.json()).map(x=>[x.name,x.value]));
+},'health');
+function qualityNote(q){return q.level==='fast'?'快速：直接归纳':`${q.level==='high'?'高质量':'标准'}：提取 ${q.extract||'跟随归纳模型'} → 归纳${q.level==='high'?' → 复核 '+(q.review||'跟随归纳模型'):''}`}
+$('quality').onchange=()=>{$('extract').disabled=$('quality').value==='fast';$('review').disabled=$('quality').value!=='high'};
 function showJobs(v,setup=false){
  savedConfig=v.config;const c=v.config;
+ $('stageInfo').textContent='AI 日报 · '+qualityNote(c.quality)+'。编辑素材请保留 JSON 结构。';
  if(setup){
   $('timers').replaceChildren();$('weekdays').replaceChildren();
   for(const m of jobModes){
@@ -177,27 +291,49 @@ function showJobs(v,setup=false){
    $('timers').append(row);
   }
   for(const i of [1,2,3,4,5,6,0]){const b=document.createElement('input');b.type='checkbox';b.id='wd'+i;b.checked=c.days.includes(i);$('weekdays').append(b,'日一二三四五六'[i]+' ')}
-  $('taskModel').value=c.model;$('retry').value=c.retry;$('catchup').checked=c.catchup;
+  $('taskModels').replaceChildren();
+  $('quality').value=c.quality.level;
+  for(const k of ['extract','review']){
+   const sel=$(k);sel.replaceChildren(new Option('跟随归纳模型',''));
+   for(const o of $('models').options)if(o.value)sel.add(new Option(o.text,o.value));
+   sel.value=c.quality[k];if(sel.selectedIndex<0){sel.add(new Option('目录不可用：'+c.quality[k],c.quality[k]));sel.value=c.quality[k]}
+  }
+  $('quality').onchange();
+  for(const m of Object.keys(titles)){
+   const label=document.createElement('p'),sel=document.createElement('select');sel.id='model-'+m;sel.setAttribute('aria-label',titles[m]+'模型');
+   for(const opt of $('models').options)sel.add(new Option(opt.text,opt.value));
+   sel.value=c.models[m];if(sel.selectedIndex<0){sel.add(new Option('目录不可用：'+c.models[m],c.models[m]));sel.value=c.models[m]}
+   label.append(titles[m]+' ',sel);$('taskModels').append(label);
+  }
+  $('retry').value=c.retry;$('catchup').checked=c.catchup;
  }
  $('jobs').replaceChildren();$('logs').replaceChildren();
  for(const m of jobModes){
   const row=document.createElement('nav'),btn=document.createElement('button'),last=v.log.find(x=>x.mode===m);
   btn.textContent='立即执行 · '+jobTitles[m];btn.disabled=!!v.running;btn.onclick=()=>runJob(m,date.value);
-  row.style.marginBottom='8px';row.append(btn,v.next[m]?'下次 '+v.next[m]:'定时关闭',last?'上次 '+last.time+' '+last.status:'');$('jobs').append(row);
+  row.style.marginBottom='8px';row.append(btn,c.models[m]||'仅本地',v.next[m]?'下次 '+v.next[m]:'定时关闭',last?'上次 '+last.time+' '+last.status:'');$('jobs').append(row);
  }
- for(const entry of v.log){const p=document.createElement('p');p.textContent=describe(entry);if(entry.status==='失败'){const retry=document.createElement('button');retry.textContent='重新执行';retry.onclick=()=>runJob(entry.mode,entry.date);p.append(retry)}$('logs').append(p)}
+ for(const entry of v.log){const p=document.createElement('p');p.textContent=describe(entry);if(entry.coverage){const b=document.createElement('button');b.textContent='查看覆盖';b.onclick=()=>{showCoverage(entry.coverage);$('coveragePanel').scrollIntoView()};p.append(b)}if(entry.status==='失败'){const retry=document.createElement('button');retry.textContent='重新执行';retry.onclick=()=>runJob(entry.mode,entry.date);p.append(retry)}$('logs').append(p)}
  if(!v.log.length)$('logs').textContent='暂无执行记录';
- $('taskInfo').textContent='报告任务：'+(c.model?'将直接发送给 '+c.model:'仅本地生成')+(v.running?' · '+jobTitles[v.running]+'执行中':'');
+ $('taskInfo').textContent=(Object.values(c.models).some(Boolean)?'已选模型的任务会直接发送素材给对应供应商。':'全部仅本地生成。')+(c.models.daily?' AI 日报 · '+qualityNote(c.quality):'')+(v.running?' · '+jobTitles[v.running]+'执行中':'');
 }
 async function runJob(mode,day){
  if(!day||day>date.max){$('taskInfo').textContent='请先选择有效日期';return}
  $('jobs').querySelectorAll('button').forEach(b=>b.disabled=true);$('taskInfo').textContent=jobTitles[mode]+'执行中…';
- try{const row=await taskApi({action:'run',mode,date:day,model:savedConfig.model});showJobs(await taskApi({}));$('taskInfo').textContent=describe(row);if(row.path){$('historyKind').value=mode;await refresh();$('history').value=row.path.split('/').pop()}}
+ try{const row=await taskApi({action:'run',mode,date:day,model:savedConfig.models[mode]||'',quality:savedConfig.quality});showJobs(await taskApi({}));$('taskInfo').textContent=describe(row);if(row.coverage)showCoverage(row.coverage);if(row.path){$('historyKind').value=mode;$('historyQuery').value='';await refresh()}}
  catch(e){$('taskInfo').textContent=e.message;$('jobs').querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
+action('recommend',()=>{
+ const choices={daily:'max/deepseek-v4-pro',week:'packycode-gpt/gpt-6.3-astra',month:'packycode-gpt/gpt-6.3-astra'};
+ const available=new Set([...$('models').options].map(o=>o.value));
+ if(!Object.values(choices).every(id=>available.has(id)))throw Error('推荐模型未全部出现在目录中，请手动选择');
+ for(const [m,id] of Object.entries(choices))$('model-'+m).value=id;
+ $('taskNotice').textContent='已填入，点击保存任务设置后生效';
+},'taskNotice');
 action('saveTasks',async()=>{
- const c={enabled:jobModes.filter(m=>$('enabled-'+m).checked),model:$('taskModel').value,interval:+$('interval').value,weekday:+$('weekday').value,days:[0,1,2,3,4,5,6].filter(i=>$('wd'+i).checked),retry:+$('retry').value,catchup:$('catchup').checked};
+ const c={enabled:jobModes.filter(m=>$('enabled-'+m).checked),models:Object.fromEntries(Object.keys(titles).map(m=>[m,$('model-'+m).value])),interval:+$('interval').value,weekday:+$('weekday').value,days:[0,1,2,3,4,5,6].filter(i=>$('wd'+i).checked),retry:+$('retry').value,catchup:$('catchup').checked};
  for(const m of Object.keys(titles))c[m]=$('at-'+m).value;
+ c.quality={level:$('quality').value,extract:$('extract').value,review:$('review').value};
  showJobs(await taskApi({action:'configure',config:c}),true);$('taskNotice').textContent='任务设置已保存';
 },'taskNotice');
 action('reloadLog',async()=>showJobs(await taskApi({})),'taskInfo');

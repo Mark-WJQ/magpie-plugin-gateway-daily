@@ -114,8 +114,8 @@ export function combine(events,locals){
 export function finish(result,allowed){
  const {date}=result,file=date+'.summary.json',prior=read(join(store(),file));
  const {events,errors,parsed,reused}=scan(date,allowed);
- if(prior&&!events.length&&(prior.gateway.count||!result.items.length)){
-  return {...prior,items:prior.items.filter(x=>allowed(x.agent)),saved:true,errors:errors+result.errors};
+ if(prior&&!events.length&&(!result.items.length||prior.gateway.count&&date!==new Date(Date.now()+28800000).toISOString().slice(0,10))){
+  return {...prior,items:prior.items.filter(x=>allowed(x.agent)),saved:true,usageFailed:result.usageFailed||prior.usageFailed,errors:errors+result.errors};
  }
  result.gateway={count:events.length,cut:events.filter(e=>e.cut).length,anyCut:events.filter(e=>e.anyCut).length,parsed,reused};
  result.errors+=errors;result.items=combine(events,result.items);
@@ -126,7 +126,8 @@ export function finish(result,allowed){
    const item=result.items.find(x=>x.link===old.link);item.history=old.last;item.cross=true;missing.delete(old.link);
   }
  }
- if(!result.errors&&result.items.length&&(!prior||prior.gateway.count<=events.length))save(file,{...result,items:result.items.filter(x=>x.basis!=='待核对')});
+ const confirmed=result.items.filter(x=>x.basis!=='待核对');
+ if(!result.errors&&confirmed.length&&(!prior||(!result.usageFailed&&prior.gateway.count<=events.length)))save(file,{...result,items:confirmed});
  return result;
 }
 export function period(date,mode,allowed){
@@ -134,9 +135,12 @@ export function period(date,mode,allowed){
  const begin=mode==='week'?t-((d.getUTCDay()+6)%7)*day:Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1);
  const end=mode==='week'?begin+7*day:Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1);
  const result={date:fmt(begin)+' 至 '+fmt(end-day),mode,days:[],missing:[],items:[],calls:0,errors:0,gateway:{count:0,cut:0}};
+ if(mode==='week')result.snapshots={};
  for(let n=begin;n<end&&n<=Date.now()+28800000;n+=day){
-  const key=fmt(n),row=read(join(store(),key+'.summary.json'));
+  const key=fmt(n);let row;
+  try{row=read(join(store(),key+'.summary.json'))}catch(e){if(mode!=='week')throw e}
   if(!row){result.missing.push(key);continue}
+  if(mode==='week')result.snapshots[key]={calls:row.calls,gateway:row.gateway,errors:row.errors,usageFailed:row.usageFailed,sessions:row.items.filter(x=>allowed(x.agent)&&x.source!=='网关归档'&&x.basis!=='待核对').length};
   result.days.push(key);result.calls+=row.calls;result.gateway.count+=row.gateway.count;result.gateway.cut+=row.gateway.cut;
   for(const x of row.items)if(allowed(x.agent))result.items.push({...x,day:key});
  }

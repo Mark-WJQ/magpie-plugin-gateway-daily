@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import {homedir} from 'node:os';
-import {join,resolve,relative,isAbsolute} from 'node:path';
+import {join,resolve,relative,isAbsolute,dirname} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
-import {dailyTemplate,prompts} from './layout.mjs';
+import {dailyTemplate,prompts,previousDaily} from './layout.mjs';
+import {pageOf,noteCreation,repository,archiveWeek} from './history.mjs';
 
 const day=86400000;
 const data=()=>process.env.DAILY_DATA_DIR||join(homedir(),'.local/share/magpie-gateway-daily');
@@ -44,7 +45,8 @@ export function settings(){
  const file=join(data(),'report-settings.json');
  const cfg=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):defaults();
  if(!cfg.prompts&&cfg.templates.daily===legacy)cfg.templates.daily=dailyTemplate;
- return {...cfg,prompts:{...prompts,...cfg.prompts},defaultPrompts:prompts,roots:roots(),defaults:defaults().templates,defaultDirectory:defaults().directory};
+ if(cfg.prompts?.daily===previousDaily)cfg.prompts.daily=prompts.daily;
+ return {...cfg,gitWeekly:cfg.gitWeekly===true,gitDirectory:repository(data(),cfg.directory),prompts:{...prompts,...cfg.prompts},defaultPrompts:prompts,roots:roots(),defaults:defaults().templates,defaultDirectory:defaults().directory};
 }
 function configure(input){
  const templates={},custom={};
@@ -58,7 +60,8 @@ function configure(input){
  const directory=folder(input.directory,true);
  fs.accessSync(directory,fs.constants.W_OK);
  fs.mkdirSync(data(),{recursive:true,mode:0o700});
- atomic(data(),'report-settings.json',JSON.stringify({directory,auto:input.auto===true,templates,prompts:custom}));
+ const gitWeekly=input.gitWeekly===undefined?settings().gitWeekly:input.gitWeekly===true;
+ atomic(data(),'report-settings.json',JSON.stringify({directory,auto:input.auto===true,gitWeekly,templates,prompts:custom}));
  return settings();
 }
 const validName=(mode,name)=>typeof name==='string'&&(mode==='month'?/^\d{4}-\d\d(?:-AI-[a-f0-9]{12})?\.md$/:/^\d{4}-\d\d-\d\d(?:-AI-[a-f0-9]{12})?\.md$/).test(name);
@@ -71,9 +74,20 @@ function load(dir,name){
 export function reports(input){
  if(input.action==='settings')return settings();
  if(input.action==='configure')return configure(input);
- const cfg=settings(),mode=modeOf(input.mode);
+ const cfg=settings();
  check(input.directory===cfg.directory,'保存目录已改变，请刷新页面后重试');
+ if(input.action==='gitSettings')return configure({...cfg,gitWeekly:input.gitWeekly===true});
+ if(input.action==='history'){
+  const modes=input.mode==='all'?['daily','week','month']:[modeOf(input.mode)];
+  return pageOf(input,data(),Object.fromEntries(modes.map(m=>[m,folder(join(cfg.directory,m))])),validName);
+ }
+ const mode=modeOf(input.mode);
  const dir=folder(join(cfg.directory,mode),input.action==='save');
+ if(input.action==='archive'){
+  check(mode==='week'&&validName(mode,input.name),'只能归档已保存的周报');
+  const report=load(dir,input.name);check(report,'报告不存在');
+  try{return archiveWeek(data(),cfg.directory,report)}catch{throw Error('Git 归档失败，请检查 Git 安装、仓库和写权限')}
+ }
  if(input.action==='list')return {names:fs.existsSync(dir)?fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isFile()&&validName(mode,e.name)).map(e=>e.name).sort().reverse():[]};
  if(input.action==='open'){
   check(validName(mode,input.name),'文件名无效');const report=load(dir,input.name);check(report,'报告不存在');return report;
@@ -88,9 +102,26 @@ export function reports(input){
   check(input.version===current.version,'已有正式报告或内容已改变，请先打开最新版再编辑；当前草稿可先导出');
  }
  const old=load(dir,name);
+ const previous=old?fs.lstatSync(join(dir,name)):null;
  if(!old)fs.writeFileSync(join(dir,name),input.text,{flag:'wx',mode:0o600});
  else if(old.text!==input.text){check(!input.ai&&!input.task,'副本版本冲突，请手动导出');atomic(dir,name,input.text)}
- return load(dir,name);
+ const out=load(dir,name);
+ if(!old||old.text!==input.text){
+  try{noteCreation(data(),dir,name,previous)}catch{out.timeWarning=true}
+ }
+ if(mode==='week'&&cfg.gitWeekly){
+  try{out.git=archiveWeek(data(),cfg.directory,out)}catch{out.gitError='本地文件已保存，Git 归档失败，可在历史报告重试'}
+ }
+ return out;
+}
+export function reportAccess(){
+ const dir=folder(settings().directory);
+ for(const mode of ['daily','week','month']){
+  let p=folder(join(dir,mode));
+  while(!fs.existsSync(p)&&dirname(p)!==p)p=dirname(p);
+  fs.accessSync(p,fs.constants.W_OK|fs.constants.X_OK);
+ }
+ return fs.existsSync(dir)?'目录权限检查通过':'目录尚未创建，父目录有写权限';
 }
 export function formalDays(result){
  const dir=folder(join(settings().directory,'daily'));

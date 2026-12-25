@@ -6,7 +6,10 @@ import {zstdDecompressSync} from 'node:zlib';
 import {pathToFileURL} from 'node:url';
 import {journal} from './cache.mjs';
 import {finish,period,permissions,fingerprint} from './archive.mjs';
-import {formalDays} from './reports.mjs';
+import {formalDays,reportAccess} from './reports.mjs';
+import {filterItems,filters} from './filters.mjs';
+import {hash} from './archive.mjs';
+import {weekly} from './weekly.mjs';
 
 const day=86400000, home=homedir();
 export const dateOf=t=>new Date(t+8*3600000).toISOString().slice(0,10);
@@ -45,6 +48,10 @@ function summarize(notes,history,updatedAt){
 }
 export function extract(agent,raw,start,ids,errors,cache,key){
  const row=cache?.resume(key,raw),prior=row?.item,same=row?.date===dateOf(start),seed=same?prior:null;
+ let parentLink=prior?.parentLink;
+ if(agent==='dsh'&&!parentLink){
+  try{const header=JSON.parse(raw.slice(0,raw.indexOf('\n')));if(header.type==='session'&&typeof header.parentSession==='string')parentLink=hash('dsh:'+header.parentSession)}catch{}
+ }
  let id=prior?.id||'',project=prior?.project||'',topic=prior?.opening||'',ask=seed?.ask||'',last=seed?.last||'',first=prior?.first??Infinity;
  let via=!!seed?.via,answered=!!seed,steps=new Set(seed?.steps),notes=[...(seed?.highlights||[])];
  let history=seed?.history??(prior?.last||prior?.history||''),updatedAt=seed?.updatedAt||0;
@@ -89,6 +96,7 @@ export function extract(agent,raw,start,ids,errors,cache,key){
  if(!last&&!ask&&!topic)return;
  const item={id,agent,source:'本地补充',project:clean(project),basis,cross:first<start,topic:topic||ask||'未命名事项',ask,last,steps:[...steps],...summarize(notes,history,updatedAt)};
  item.fps=[...fps];
+ if(parentLink)item.parentLink=parentLink;
  // Never checkpoint a prefix whose summary also includes out-of-order records beyond the cutoff.
  if(cache&&before===errors.count){
   const limit=unordered?0:cut??raw.length;
@@ -107,12 +115,17 @@ export function nativeItem(v,agent,id,start){
  if(!asks.length||!last)return;
  return {agent,fps:notes.filter(n=>n.length>=16).map(fingerprint),source:'Magpie Sessions',project:clean(basename(s.cwd||'')),basis:'会话 ID',cross:false,topic:asks[0].slice(0,95),ask:asks.at(-1).slice(0,100),last:last.slice(0,260),steps:[],...summarize(notes,'',end)};
 }
-export function collect(date,mode='day'){
+export function collect(date,mode='day',review=false){
  const start=Date.parse(date+'T00:00:00+08:00');
  if(!Number.isFinite(start)||dateOf(start)!==date||start>Date.now())throw Error('请选择有效的今天或过去日期');
  const allowed=cli('sessions','read');if(!/^\s*(on|off)\s+/m.test(allowed))throw Error('无法确认会话读取授权');
  const permitted=permissions(allowed);
- if(mode==='week'||mode==='month')return formalDays(period(date,mode,permitted));
+ const rules=filters();
+ if(mode==='week'){
+  const base=formalDays(period(date,mode,permitted));
+  return weekly(base,dateOf(Date.now()),d=>collect(d,'daily',review),rules,review);
+ }
+ if(mode==='month')return filterItems(formalDays(period(date,mode,permitted)),rules,review);
  let data='',usageFailed=false;
  try{data=cli('usage','--csv','--days',String(Math.ceil((Date.now()-start)/day)+1))}catch{usageFailed=true}
  const map=new Map(),items=[],errors={count:0},cache=journal(date);let calls=0;
@@ -145,9 +158,32 @@ export function collect(date,mode='day'){
    }catch{errors.count++}
   }
  }
- return finish({date,calls,usageFailed,errors:errors.count,cache:cache.stats,items},permitted);
+ return filterItems(finish({date,calls,usageFailed,errors:errors.count,cache:cache.stats,items},permitted),rules,review);
+}
+export function diagnostics(){
+ const rows=[];let auth='';
+ const add=(name,value)=>rows.push({name,value});
+ try{auth=cli('sessions','read')}catch{}
+ const agents=auth.split('\n').map(l=>/^\s*(on|off)\s+.*\(([^()]+)\)\s*$/.exec(l)).filter(Boolean);
+ add('会话授权',agents.filter(m=>m[1]==='on').map(m=>m[2]).join('、')||'无已授权来源或 CLI 不可用');
+ for(const [,on,a] of agents){
+  if(on!=='on'){add(a,'未授权，已跳过');continue}
+  if(!Object.hasOwn(roots,a)){add(a,'仅网关归档，未适配本地文件');continue}
+  try{const errors={count:0};const f=files(join(home,roots[a]),a,errors).next().value;
+   if(f)fs.accessSync(f,fs.constants.R_OK);
+   add(a,f?'已找到可读会话样本':errors.count?'目录缺失或不可读':'未发现会话文件');
+  }catch{add(a,'会话样本不可读')}
+ }
+ try{
+  const root=process.env.DAILY_ARCHIVE_DIR||join(home,'.config/magpie/gateway-conversations');
+  const dates=fs.readdirSync(root).filter(n=>/^\d{4}-\d\d-\d\d$/.test(n)).sort().reverse();
+  const last=dates.find(d=>fs.readdirSync(join(root,d),{withFileTypes:true}).some(e=>e.isDirectory()&&fs.existsSync(join(root,d,e.name,'turns.jsonl'))));
+  add('网关对话归档',last?'最近归档 '+last+'（不代表当前开关状态）':'未发现归档文件');
+ }catch{add('网关对话归档','归档目录不存在或不可读')}
+ try{add('报告目录',reportAccess())}catch{add('报告目录','目录不可写或路径无效')}
+ return rows;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{const result=collect(process.argv[2]||dateOf(Date.now()),process.argv[3]);console.log(JSON.stringify(result))}
+ try{const result=process.argv[2]==='--diagnostics'?diagnostics():collect(process.argv[2]||dateOf(Date.now()),process.argv[3],process.argv[4]==='--review');console.log(JSON.stringify(result))}
  catch(e){console.error(e.cmd?'读取 Magpie 失败，请检查命令和授权':e.message);process.exitCode=1}
 }

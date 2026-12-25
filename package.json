@@ -1,6 +1,6 @@
 {
   "name":"magpie-plugin-gateway-daily",
-  "version":"0.7.1",
+  "version":"0.12.0",
   "description":"本机网关会话日报 · 按日筛选并复核工作进度",
   "type":"module",
   "main":"./index.mjs",

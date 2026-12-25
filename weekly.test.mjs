@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {weekly} from './weekly.mjs';
+import {defaults} from './filters.mjs';
+import {prepare} from './quality.mjs';
+import {renderReport} from './layout.mjs';
+const [mon,tue,wed,thu,fri,sat]=[21,22,23,24,25,26].map(d=>'2026-12-'+d);
+const item=(day,topic)=>({day,topic,project:'test',basis:'会话 ID',source:'本地补充',highlights:['完成'],steps:[],pending:[]});
+const formal={...item(wed,'正式报告'),basis:'正式稿',source:'已保存日报'};
+const base={mode:'week',date:mon+' 至 2026-12-27',days:[wed,thu,fri],missing:[mon,tue,sat],items:[formal,item(thu,'摘要'),item(fri,'旧')],formal:1,snapshots:{[thu]:{calls:5}}};
+const seen=[];
+const r=weekly(base,fri,date=>{seen.push(date);return {items:[item(date,'新')],calls:2,gateway:{count:1}}},defaults);
+assert.deepEqual(seen,[mon,tue,fri]);assert.equal(r.days.length,5);assert.equal(r.calls,11);assert.equal(r.items.at(-1).topic,'新');assert.equal(r.items[2].topic,'正式报告');assert.equal(r.coverage[2].sessions,null);
+const partial=weekly(base,fri,date=>{
+ if(date===mon)return {items:[{...item(mon,'待核对'),basis:'待核对'}]};
+ if(date===tue)return {items:[]};throw Error('failed');
+},defaults);
+assert.deepEqual(partial.missing,[mon,tue]);assert.deepEqual(partial.warnings,[fri]);assert.equal(partial.items.at(-1).topic,'旧');
+const text=renderReport({templates:{week:'{正文}'}},partial,partial.items.filter(x=>x.basis!=='待核对'),'本周进展');
+assert.ok(text.includes(mon)&&text.includes(tue)&&text.includes(fri)&&!text.includes(sat));
+const large=[formal,...Array.from({length:80},(_,i)=>({...item(i%2?mon:tue,'工作'+i),highlights:Array.from({length:7},(_,j)=>'进展'+j+'字'.repeat(240))}))];
+const prepared=prepare(r,large,'周报');assert.ok(JSON.stringify(prepared).length<=60000);assert.equal(prepared.事项.length,large.length);assert.deepEqual(prepared.事项[0].当日进展,formal.highlights);assert.ok(prepared.事项.at(-1).当日进展.some(s=>s.startsWith('进展6')));
+console.log('周报缺日补采、当天刷新、正式稿保护、失败标注、未来日期跳过、长素材压缩通过');

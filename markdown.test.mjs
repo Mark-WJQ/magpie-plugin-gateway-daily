@@ -9,3 +9,7 @@ assert.ok(!ai.includes('```')&&ai.includes('**已验证**')&&ai.includes('| #488
 assert.equal(ai.match(/^## /gm).length,4);
 assert.ok(render('## 工作日报\n```js\nconst x=1;\n```\n## 精简日报\n精简\n## 缺陷与评审\n无',true).includes('```js'));
 console.log('本地摘录、AI 外层围栏、内部代码和表格通过');
+const sample=renderReport({templates:{daily:dailyTemplate}},{date:'2026-12-24',mode:'daily'},[{agent:'dsh',topic:'Bug #492 订单实付金额',highlights:['调整待付款订单的金额展示逻辑，保留未付款的实际金额，避免在详情页错误展示零元。MR !63 已发布测试环境，待复验。','先读另一个任务的代码。']}],'');
+const [prose,details]=sample.split('## 🐞');
+assert.ok(!prose.includes('#492')&&!prose.includes('!63')&&details.includes('#492'));
+assert.ok(prose.split('## 📌')[1].includes('待复验'));
